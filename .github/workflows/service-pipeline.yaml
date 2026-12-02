@@ -1,0 +1,57 @@
+
+name: Service CI Pipeline
+
+on:
+  workflow_call:
+    inputs:
+      service_name:
+        required: true
+        type: string
+
+      service_path:
+        required: true
+        type: string
+
+      language:
+        required: true
+        type: string
+
+jobs:
+  build-and-test:
+    name: 🏗️ Build and Test - ${{ inputs.service_name }}
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ${{ inputs.service_path }}
+
+    steps:
+      - name: 🕒 Checkout repository
+        uses: actions/checkout@v4
+
+      # Go
+      - name: ⚙️ Setup Go
+        if: inputs.language == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ inputs.service_path }}/go.mod
+          cache-dependency-path: ${{ inputs.service_path }}/go.sum
+
+      - name: 🧪 Go tests
+        if: inputs.language == 'go'
+        run: go test ./...
+
+      - name: 🕵️ Go static analysis
+        if: inputs.language == 'go'
+        run: go vet ./...
+
+      # Python
+      - name: ⚙️ Setup Python
+        if: inputs.language == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 🕵️ Python syntax validation
+        if: inputs.language == 'python'
+        run: python -m compileall -q .

@@ -1,0 +1,74 @@
+
+name: ToggleMaster App CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read 
+
+jobs:
+
+  gitleaks:
+    name: 🔍 Gitleaks - Secret Detection
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: 🔐 Gitleaks Security Scan
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: true
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: true
+          GITLEAKS_ENABLE_SUMMARY: true
+
+
+  service-pipeline:
+    name: ✅ CI - ${{ matrix.service }}
+
+    strategy:
+      fail-fast: false  # Encerra a pipeline prematuramente se algum dos micro-serviços falhar
+                        # Se setado como true, o GitHub encerra a execução de todos os jobs restantes se algum job falhar. 
+                        # Se definido como false, todos os jobs são executados, mesmo que algum falhe.
+      matrix:
+        include:
+          - service: auth-service
+            path: auth-service
+            language: go
+
+          - service: flag-service
+            path: flag-service
+            language: python
+
+          - service: targeting-service
+            path: targeting-service
+            language: python
+
+          - service: evaluation-service
+            path: evaluation-service
+            language: go
+
+          - service: analytics-service
+            path: analytics-service
+            language: python
+
+    uses: ./.github/workflows/service-pipeline.yaml
+
+    with:
+      service_name: ${{ matrix.service }}
+      service_path: ${{ matrix.path }}
+      language: ${{ matrix.language }}
