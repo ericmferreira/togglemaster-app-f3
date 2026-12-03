@@ -134,3 +134,33 @@ jobs:
         with:
           sarif_file: ${{ inputs.service_path }}/horusec.sarif
           category: horusec-${{ inputs.service_name }}
+
+  container-build:
+    name: 🐳 Container Build - ${{ inputs.service_name }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 🕒 Checkout repository
+        uses: actions/checkout@v4
+
+      # FASE - SETUP
+      - name: ⚙️ Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # FASE - BUILD
+      - name: 🐳 Build Docker Image
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.service_path }}
+          file: ${{ inputs.service_path }}/Dockerfile
+          push: false
+          load: true
+          tags: ${{ inputs.service_name }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ inputs.service_name }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service_name }}
+
+      # FASE - VALIDATION
+      - name: 🔍 Verify Docker Image
+        run: |
+          docker image inspect \
+            "${{ inputs.service_name }}:${{ github.sha }}"
