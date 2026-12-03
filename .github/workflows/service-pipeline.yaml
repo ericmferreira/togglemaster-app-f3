@@ -147,6 +147,14 @@ jobs:
       - name: ⚙️ Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      # FASE - DOCKERFILE LINTING
+      - name: 💨 Dockerfile Lint - Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: ${{ inputs.service_path }}/Dockerfile
+          failure-threshold: error
+          format: tty
+
       # FASE - BUILD
       - name: 🐳 Build Docker Image
         uses: docker/build-push-action@v7
