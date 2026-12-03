@@ -1,15 +1,19 @@
 # Checkpoint — ToggleMaster App Fase 3
 
-**Última atualização:** 03/12/2026 — consolidação da CI  
+**Última atualização:** 03/12/2026 — CI encerrada funcionalmente; IaC em andamento  
 **Repositório:** `togglemaster-app-f3`  
-**Etapa atual:** CI funcional validada em laboratório; ajustes de enforcement e CD pendentes  
-**Próxima implementação:** confirmar publicação Horusec no Code Scanning, finalizar gates e reexecuções; depois migrar IaC e retomar runtime.
+**Etapa atual:** CI funcional validada em laboratório; IaC runtime com quatro módulos declarados  
+**Próxima implementação:** SQS no IaC. As melhorias de CI registradas abaixo não bloqueiam a retomada do IaC.
 
 ## Objetivo deste documento
 
 Registrar a evolução da implementação, as decisões tomadas, as validações realizadas e as pendências, permitindo retomar o projeto sem depender do histórico de conversas ou repetir etapas concluídas.
 
-## 1. Estado da implementação
+## Atualização prioritária — encerramento funcional da CI
+
+O job independente `sca` (Trivy filesystem) foi incorporado, com relatório e gate HIGH/CRITICAL. A arquitetura passou a quatro jobs por serviço mais Gitleaks global (21 jobs previstos). O histórico abaixo descreve os checkpoints anteriores; as pendências de enforcement entre jobs, tags imutáveis, hardening, Dependency Graph e CD continuam registradas, mas não devem ser reabertas automaticamente antes de avançar no IaC. A migração IaC foi concluída. A consulta `aws dynamodb list-tables --region us-east-2` retornou lista vazia; não há tabela da Fase 2 para importar.
+
+## 1. Estado da implementação (histórico da CI)
 
 ### Implementado e validado
 
@@ -237,7 +241,7 @@ A interface observada nesta sessão utiliza o nome `Security and quality`. A pub
 8. [ ] Retomar infraestrutura runtime (EKS, bancos, cache, mensageria e demais recursos), evitando provisionamento antecipado desnecessário.
 9. [ ] Integrar CD via GitOps/Argo CD e versionamento das imagens; configurar proteção da main/status checks e validar ponta a ponta.
 
-Não assumir que a camada persistent inclui DynamoDB apenas porque o usuário informou mantê-lo ativo; sua declaração/provisionamento não foi verificado nos arquivos persistent discutidos. Não assumir que o IaC runtime já está migrado.
+Atualização: IaC migrado e validado; DynamoDB não está provisionado e pertence ao runtime. Os itens acima representam o plano histórico de retomada, não uma ordem obrigatória de execução atual.
 
 ## 8. Histórico de checkpoints
 
@@ -256,3 +260,8 @@ Não assumir que a camada persistent inclui DynamoDB apenas porque o usuário in
 ## 9. Manutenção deste documento
 
 Ao encerrar cada sessão, atualizar os itens concluídos, registrar novos problemas e decisões e indicar o próximo ponto de retomada. Marcar como validado somente o que tiver evidência de execução. Não confundir falhas por achados de segurança com falhas operacionais das ferramentas. O checkpoint registra o progresso da implementação, não substitui a documentação oficial do repositório.
+
+
+## 10. Retomada atual
+
+Continuar no repositório `togglemaster-iac-f3`, a partir do módulo SQS. Network, IAM, EKS e DynamoDB estão declarados; baseline esperado 49 adições, sem alterações ou exclusões. Não executar apply até autorização explícita. O checkpoint integrado fica em `docs/checkpoint.md` no IaC.

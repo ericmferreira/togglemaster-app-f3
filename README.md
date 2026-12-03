@@ -2,7 +2,7 @@
 
 Repositório da aplicação ToggleMaster, utilizado na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture.
 
-**Estado da implementação:** 03/12/2026 — CI implementada e integrações de build, segurança e publicação no Amazon ECR validadas em laboratório. O Continuous Delivery permanece pendente.
+**Estado da implementação:** 03/12/2026 — CI funcional implementada e integrações de build, segurança e publicação no Amazon ECR validadas em laboratório. IaC migrado e runtime declarado parcialmente. Continuous Delivery pendente.
 
 ## 1. Objetivo e escopo
 
@@ -50,7 +50,7 @@ A pipeline utiliza GitHub Actions e está organizada em dois workflows:
 
 A estratégia matricial evita a duplicação de workflows. A configuração `fail-fast: false` permite que os demais serviços continuem sendo avaliados quando uma execução falha.
 
-Cada serviço possui três jobs independentes: `lint-and-test`, `horusec` e `container-build`. Somando o Gitleaks global, a execução completa possui 16 jobs.
+Cada serviço possui quatro jobs independentes: `lint-and-test`, `horusec`, `sca` e `container-build`. Somando o Gitleaks global, a execução completa possui 21 jobs previstos.
 
 ```mermaid
 flowchart TD
@@ -59,6 +59,8 @@ flowchart TD
     B --> D[service-pipeline.yaml - matriz de 5 serviços]
     D --> E[Lint and Test]
     D --> F[Horusec SAST]
+    D --> S[Trivy SCA - filesystem]
+    S --> T[SARIF e gate HIGH / CRITICAL]
     D --> G[Container Build]
     F --> H[SARIF / Artifacts / Code Scanning]
     G --> I[Hadolint e Docker Buildx]
@@ -73,7 +75,7 @@ flowchart TD
     Q --> R[Tag SHA e push ECR]
 ```
 
-O diagrama representa a ordem lógica das verificações. No workflow atual, o Setup Docker Buildx precede o Hadolint, e ambos precedem o build. Os jobs de Lint, Horusec e Container Build, assim como o Gitleaks global, ainda não possuem dependências bloqueantes entre si.
+O diagrama representa a ordem lógica das verificações. No workflow atual, o Setup Docker Buildx precede o Hadolint, e ambos precedem o build. Os jobs de Lint, Horusec, SCA e Container Build, assim como o Gitleaks global, ainda não possuem dependências bloqueantes entre si.
 
 ### 4.1. Qualidade de código — Lint and Test
 
@@ -166,6 +168,10 @@ trivy image --format cyclonedx \
 Os cinco inventários foram gerados e disponibilizados como artefatos `sbom-<service_name>`, inclusive nas execuções reprovadas pelo gate. Esses arquivos permitem identificar componentes e versões presentes nas imagens e podem ser utilizados em análises posteriores ou importados por plataformas de gestão de SBOM.
 
 O upload do CycloneDX como artefato não equivale à submissão de dependências para o GitHub Dependency Graph. Essa integração adicional não foi implementada. Também não foi implantado um servidor Dependency-Track.
+
+### 4.8. Software Composition Analysis — Trivy filesystem
+
+Foi acrescentado um job independente `sca` para analisar as dependências no código-fonte de cada serviço. O relatório de segurança é gerado antes do gate HIGH/CRITICAL, inclusive para achados sem correção disponível. A validação funcional da CI foi encerrada em laboratório, não significando aprovação global da aplicação. O workflow final não foi anexado para uma auditoria linha a linha.
 
 ## 5. Política de qualidade e segurança
 
@@ -292,7 +298,9 @@ Não foram introduzidas exceções permanentes para mascarar vulnerabilidades, n
 | ECR Push | 5/5 imagens publicadas no teste e posteriormente removidas |
 | Quality Gate HIGH/CRITICAL | Restaurado após teste; falhas esperadas novamente observadas |
 | Dependency Graph Submission | Não implementado; melhoria opcional |
-| GitOps / Argo CD / EKS | Pendente |
+| Trivy filesystem (SCA) | Implementado; gate independente |
+| EKS | Declarado no IaC; sem apply |
+| GitOps / Argo CD | Pendente |
 
 A estrutura funcional da CI está implementada. Isso não significa que a aplicação tenha passado em todos os gates ou que esteja pronta para produção.
 
@@ -307,7 +315,7 @@ Antes do encerramento definitivo da solução CI/CD, permanecem os seguintes ite
 - Tratar reexecuções com tags imutáveis no ECR e avaliar a política de retenção das imagens.
 - Revisar Dockerfiles e componentes de infraestrutura vulneráveis; encaminhar os problemas da aplicação ao desenvolvimento.
 - Avaliar integração adicional com Dependency Graph e revisar o workflow automático de dependências Go.
-- Migrar o IaC para o repositório definitivo, preservar o remote state e concluir a infraestrutura runtime.
+- Concluir a infraestrutura runtime no repositório IaC já migrado; Network, IAM, EKS e DynamoDB validados declarativamente (49 recursos esperados).
 - Integrar a atualização das versões de imagens ao GitOps e ao Argo CD.
 - Configurar proteção de branch/status checks e validar o processo de entrega de ponta a ponta.
 
@@ -316,3 +324,8 @@ Antes do encerramento definitivo da solução CI/CD, permanecem os seguintes ite
 O estado operacional e o ponto de retomada do projeto são mantidos em [docs/checkpoint.md](docs/checkpoint.md). Este README registra a arquitetura, as decisões, os resultados e as limitações da implementação, servindo também como referência para a elaboração posterior da documentação acadêmica da Fase 3.
 
 O histórico de commits segue Conventional Commits com escopos, como `feat(ci)`, `fix(ci)` e `docs(ci)`, facilitando o rastreamento das alterações.
+
+
+## 12. Checkpoint integrado — 03/12/2026
+
+O IaC está em `togglemaster-iac-f3`. Bootstrap S3 e camada persistent (ECR/OIDC) estão provisionados. O runtime ainda não sofreu apply. Network, IAM, EKS e DynamoDB foram implementados e validados por etapas. Próximo módulo: SQS. A tabela DynamoDB da Fase 2 não existe mais; será criada no runtime. O histórico integrado está no checkpoint do repositório IaC.
