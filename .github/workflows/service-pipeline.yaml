@@ -164,3 +164,43 @@ jobs:
         run: |
           docker image inspect \
             "${{ inputs.service_name }}:${{ github.sha }}"
+
+      # FASE - CONTAINER SECURITY - TRIVY
+      - name: 🛡️ Trivy Container Security Scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: ${{ inputs.service_name }}:${{ github.sha }}
+          scanners: 'vuln'   # SCAN DE VULNERABILIDADES APENAS
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL'
+          ignore-unfixed: false
+          exit-code: '0'
+
+      - name: 📦 Upload Trivy SARIF Report
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ inputs.service_name }}
+          path: trivy-results.sarif
+          retention-days: 30
+
+      - name: 🛡️ Publish Trivy Code Scanning Results
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-${{ inputs.service_name }}
+
+      - name: 🚨 Trivy Security Quality Gate # QUALITY GATE QUE VAI FALHAR A PIPE CASO HIGH E CRITICAL SEJAM IDENTIFICADAS
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'image'
+          image-ref: ${{ inputs.service_name }}:${{ github.sha }}
+          scanners: 'vuln'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          ignore-unfixed: false
+          exit-code: '1'
+          skip-setup-trivy: true
