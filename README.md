@@ -2,25 +2,27 @@
 
 Repositório da aplicação ToggleMaster, utilizado na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture.
 
-## Objetivo
+**Estado da implementação:** 03/12/2026 — CI implementada e integrações de build, segurança e publicação no Amazon ECR validadas em laboratório. O Continuous Delivery permanece pendente.
+
+## 1. Objetivo e escopo
 
 Implementar uma pipeline de CI/CD para os microserviços da aplicação, incorporando verificações de qualidade, segurança, construção e distribuição de imagens de containers e integração com GitOps.
 
-O código-fonte foi fornecido pelo desafio. O foco deste projeto é a implementação dos processos DevOps, preservando a aplicação original sempre que possível.
+O código-fonte foi fornecido pelo desafio. O foco deste projeto é a implementação dos processos DevOps, preservando a aplicação original sempre que possível. A pipeline deve evidenciar problemas existentes, e não ocultá-los para obter uma execução bem-sucedida.
 
-## Microserviços
+A aplicação e a infraestrutura como código (IaC) possuem ciclos de vida separados. A infraestrutura é gerenciada com Terraform; este repositório concentra o código dos serviços e seus workflows de CI.
 
-| Serviço | Linguagem |
-|---|---|
-| auth-service | Go |
-| flag-service | Python |
-| targeting-service | Python |
-| evaluation-service | Go |
-| analytics-service | Python |
+## 2. Microserviços
 
-As linguagens acima seguem a configuração da matriz do workflow.
+| Serviço | Linguagem | Repositório Amazon ECR |
+|---|---|---|
+| `auth-service` | Go | `togglemaster-auth-service` |
+| `flag-service` | Python | `togglemaster-flag-service` |
+| `targeting-service` | Python | `togglemaster-targeting-service` |
+| `evaluation-service` | Go | `togglemaster-evaluation-service` |
+| `analytics-service` | Python | `togglemaster-analytics-service` |
 
-## Estrutura do repositório
+## 3. Estrutura do repositório
 
 ```text
 togglemaster-app-f3/
@@ -39,46 +41,278 @@ togglemaster-app-f3/
 └── README.md
 ```
 
-## Pipeline de CI/CD
+## 4. Arquitetura da pipeline
 
 A pipeline utiliza GitHub Actions e está organizada em dois workflows:
 
-- `main-pipeline.yaml`: responsável pela orquestração, pelo secret scanning global e pela execução matricial dos cinco microserviços. É acionado em pushes e pull requests direcionados à branch `main`.
-- `service-pipeline.yaml`: workflow reutilizável que recebe o nome, o caminho e a linguagem de cada serviço, executando as verificações correspondentes.
+- **`main-pipeline.yaml`:** responsável pela orquestração, pelo secret scanning global e pela execução matricial dos cinco microserviços. É acionado em pushes na branch `main` e pull requests direcionados a ela.
+- **`service-pipeline.yaml`:** workflow reutilizável, que recebe `service_name`, `service_path` e `language` para executar as verificações e construir cada serviço.
 
-A matriz utiliza `fail-fast: false`, permitindo que os demais serviços continuem sendo avaliados quando um deles falhar. As verificações de qualidade e o SAST são executados em jobs independentes.
+A estratégia matricial evita a duplicação de workflows. A configuração `fail-fast: false` permite que os demais serviços continuem sendo avaliados quando uma execução falha.
 
-### Qualidade de código
+Cada serviço possui três jobs independentes: `lint-and-test`, `horusec` e `container-build`. Somando o Gitleaks global, a execução completa possui 16 jobs.
+
+```mermaid
+flowchart TD
+    A[Push ou Pull Request - main] --> B[main-pipeline.yaml]
+    B --> C[Gitleaks - repositório]
+    B --> D[service-pipeline.yaml - matriz de 5 serviços]
+    D --> E[Lint and Test]
+    D --> F[Horusec SAST]
+    D --> G[Container Build]
+    F --> H[SARIF / Artifacts / Code Scanning]
+    G --> I[Hadolint e Docker Buildx]
+    I --> J[Build e validação da imagem local]
+    J --> K[Trivy - relatório SARIF]
+    K --> L[SBOM CycloneDX e artefatos]
+    L --> M{Quality Gate HIGH / CRITICAL}
+    M -->|Reprovado| N[Job falha - sem push]
+    M -->|Aprovado| O{Push na main?}
+    O -->|Não| P[Finaliza validação]
+    O -->|Sim| Q[AWS OIDC e login ECR]
+    Q --> R[Tag SHA e push ECR]
+```
+
+O diagrama representa a ordem lógica das verificações. No workflow atual, o Setup Docker Buildx precede o Hadolint, e ambos precedem o build. Os jobs de Lint, Horusec e Container Build, assim como o Gitleaks global, ainda não possuem dependências bloqueantes entre si.
+
+### 4.1. Qualidade de código — Lint and Test
+
+O job prepara o ambiente de execução conforme a linguagem declarada na matriz. Para Go, a versão é obtida do `go.mod` e o cache considera o `go.sum`. Para Python, utiliza-se a versão 3.12.
 
 | Verificação | Go | Python |
 |---|---|---|
 | Lint | golangci-lint | Ruff |
-| Formatação | gofmt | Ruff |
-| Testes | go test | Não implementados na aplicação |
-| Análise estática adicional | go vet | — |
-| Validação de sintaxe | Ferramentas Go | compileall |
+| Formatação | gofmt | Ruff format --check --diff |
+| Testes | go test ./... | Não implementados na aplicação |
+| Análise estática adicional | go vet ./... | — |
+| Validação de sintaxe | Ferramentas Go | python -m compileall -q . |
 
-A validação de sintaxe dos serviços Python não substitui testes unitários. As falhas de qualidade devem permanecer visíveis na pipeline.
+As etapas de validação utilizam condições com `!cancelled()` para permitir a execução das verificações seguintes mesmo após falhas anteriores. Isso não transforma os erros em sucesso. A validação de sintaxe Python não substitui testes unitários, e a cobertura dos testes Go ainda não foi estabelecida.
 
-### Segurança
+### 4.2. Secret scanning — Gitleaks
 
-- **Gitleaks:** identificação de possíveis segredos no repositório, executada globalmente.
-- **Horusec:** análise estática de segurança (SAST) por microserviço, utilizando Docker.
-- **SARIF:** formato previsto para armazenamento dos relatórios como artefatos e publicação no GitHub Code Scanning. A geração e publicação ainda precisam ser validadas.
+O Gitleaks é executado uma vez no workflow orquestrador, evitando repetir a mesma análise global nos cinco serviços. Os resultados ficam disponíveis no resumo da execução e no artefato SARIF.
 
-## Infraestrutura e entrega
+Nas primeiras execuções foram observados possíveis falsos positivos em arquivos README dos serviços. Nas execuções posteriores, o Gitleaks reportou ausência de leaks. Não foi introduzida uma allowlist durante a implementação discutida. A diferença pode estar relacionada ao intervalo de commits analisado, hipótese ainda não confirmada.
 
-O provisionamento da infraestrutura é mantido em um repositório separado da aplicação, utilizando Terraform. A arquitetura de destino prevê Amazon EKS, Amazon ECR e serviços gerenciados da AWS para bancos de dados, cache e mensageria.
+### 4.3. SAST — Horusec
 
-A construção e publicação das imagens, análise com Trivy, geração de SBOM, autenticação AWS via OIDC e integração com GitOps/Argo CD compõem as próximas etapas da implementação.
+O Horusec realiza análise estática de segurança individualmente em cada microserviço, utilizando Docker e seus analisadores. O diretório do serviço é montado no container do scanner, e o socket Docker permite a execução dos containers auxiliares.
 
-## Limitações conhecidas
+A versão inicialmente escolhida, `v2.8.0`, não conseguiu iniciar a análise no runner. Os logs registraram `docker not found` e uma indicação de versão Docker inferior à mínima exigida, embora o Docker estivesse operacional. Como consequência, nenhum SARIF era produzido.
 
-- As etapas iniciais de Lint apresentaram falhas, ainda sujeitas a diagnóstico para distinguir problemas do código de problemas de configuração das ferramentas.
-- Os microserviços Python não possuem testes unitários implementados.
-- O Gitleaks apresentou possíveis falsos positivos em arquivos README.
-- A execução do Horusec e a publicação dos resultados SARIF ainda não foram validadas.
+A substituição pela versão `v2.9.0-beta.3` resolveu o impedimento observado e permitiu a geração dos cinco relatórios. O uso de uma versão beta é uma decisão de compatibilidade, não uma preferência geral por versões de pré-lançamento. O parâmetro `--log-level debug` foi utilizado no diagnóstico; poderá retornar ao padrão `info` após a revisão dos logs.
 
-## Acompanhamento
+O workflow utiliza `--return-error` para reprovar a análise quando são encontradas vulnerabilidades segundo os critérios do Horusec. Os relatórios SARIF são coletados mesmo quando o scan retorna falha, desde que tenham sido gerados. A publicação utiliza categorias `horusec-<service_name>` no GitHub Code Scanning.
 
-O estado detalhado da implementação, decisões e próximos passos estão registrados em [docs/checkpoint.md](docs/checkpoint.md).
+Em 03/12/2026, a geração e o upload dos cinco artefatos Horusec foram confirmados. A publicação individual das cinco categorias no Code Scanning ainda deve ser conferida pelo filtro de ferramenta ou pelos logs de upload; o aumento do contador global de alertas, isoladamente, não comprova essa etapa para todos os serviços.
+
+### 4.4. Dockerfile linting — Hadolint
+
+O Hadolint analisa os Dockerfiles antes da construção das imagens, complementando o Lint das linguagens de programação. Foi utilizada a action `hadolint/hadolint-action@v3.1.0`, com `failure-threshold: error`.
+
+Essa política reporta warnings sem interromper o build, mas bloqueia erros. Entre os apontamentos observados no `targeting-service` estão:
+
+| Regra | Apontamento |
+|---|---|
+| DL3008 | Pacotes APT sem versão explícita |
+| DL3045 | COPY com destino relativo sem WORKDIR definido |
+| DL3013 | Pacotes pip sem versão explícita |
+| DL3042 | Cache durante instalação via pip |
+
+A execução foi validada. A remediação desses apontamentos pertence ao trabalho de revisão dos Dockerfiles, e não exige necessariamente alterações na lógica da aplicação.
+
+### 4.5. Construção das imagens — Docker Buildx
+
+A construção utiliza as actions `docker/setup-buildx-action@v4` e `docker/build-push-action@v7`, com os Dockerfiles existentes. Cada serviço utiliza seu próprio contexto de build.
+
+- `push: false`: evita a publicação prematura da imagem.
+- `load: true`: disponibiliza a imagem no Docker local do runner.
+- Tag local: `<service_name>:<github.sha>`.
+- Cache `type=gha`, individualizado pelo `scope` do serviço, com exportação `mode=max`.
+- `docker image inspect`: confirma que a imagem existe no runner antes das análises seguintes.
+
+As cinco imagens foram construídas e validadas. O build, o scan, o SBOM e a publicação permanecem no mesmo job porque os runners hospedados são isolados entre jobs. Isso permite reutilizar a mesma imagem, sem reconstrução ou transferência intermediária (princípio Build Once).
+
+### 4.6. Container security — Trivy
+
+O Trivy analisa vulnerabilidades nos componentes das imagens Docker, incluindo pacotes do sistema operacional e dependências reconhecidas da aplicação. A action utilizada foi fixada pelo SHA `ed142fd0673e97e23eac54620cfb913e5ce36c25`, identificado no workflow como v0.36.0. O scanner observado nas primeiras execuções foi o Trivy 0.70.0.
+
+A análise foi dividida em dois scans, com objetivos diferentes:
+
+| Configuração | Relatório de vulnerabilidades | Quality Gate |
+|---|---|---|
+| Tipo | image | image |
+| Scanner | vuln | vuln |
+| Formato | SARIF | table |
+| Severidades | UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL | HIGH, CRITICAL |
+| exit-code | 0 | 1 |
+| ignore-unfixed | false | false |
+
+O primeiro scan disponibiliza o relatório completo como artefato e envia os resultados para Code Scanning, com categoria `trivy-<service_name>`. O segundo reaproveita a instalação do Trivy e aplica a política bloqueante. Vulnerabilidades sem correção disponível não são excluídas da análise.
+
+A geração dos relatórios e dos SBOMs precede o gate para preservar evidências mesmo quando a imagem é reprovada. O uso do formato table no gate mantém o filtro de severidade separado da geração do SARIF.
+
+### 4.7. SBOM — Software Bill of Materials
+
+O SBOM é gerado a partir da imagem local, utilizando o próprio Trivy e o formato CycloneDX JSON. Não foi necessário introduzir uma ferramenta adicional.
+
+```bash
+trivy image --format cyclonedx \
+  --output <service_name>-sbom.cdx.json \
+  <service_name>:<commit_sha>
+```
+
+Os cinco inventários foram gerados e disponibilizados como artefatos `sbom-<service_name>`, inclusive nas execuções reprovadas pelo gate. Esses arquivos permitem identificar componentes e versões presentes nas imagens e podem ser utilizados em análises posteriores ou importados por plataformas de gestão de SBOM.
+
+O upload do CycloneDX como artefato não equivale à submissão de dependências para o GitHub Dependency Graph. Essa integração adicional não foi implementada. Também não foi implantado um servidor Dependency-Track.
+
+## 5. Política de qualidade e segurança
+
+| Verificação | Comportamento atual |
+|---|---|
+| Gitleaks | Secret scanning global; job independente |
+| Lint / formatação / testes | Falhas permanecem visíveis no job de qualidade |
+| Horusec | Retorno de erro por vulnerabilidades conforme critérios do scanner |
+| Hadolint | Bloqueia severidade error; warnings são reportados |
+| Trivy UNKNOWN / LOW / MEDIUM | Reportar, sem bloquear pelo nível de severidade |
+| Trivy HIGH / CRITICAL | Reportar e reprovar o job de container |
+| Erros operacionais das ferramentas | Não devem ser tratados como aprovação da análise |
+
+**Limite atual do enforcement:** as falhas em Lint, Horusec ou Gitleaks reprovam a execução geral, mas não impedem automaticamente a publicação de uma imagem que passe pelas verificações do próprio `container-build`. A mesma independência se aplica entre serviços da matriz. A definição das dependências obrigatórias para publicação global ou por serviço permanece pendente. A proteção da branch `main` por status checks obrigatórios também ainda precisa ser configurada ou confirmada.
+
+## 6. Integração com AWS e publicação de imagens
+
+A camada `persistent` do Terraform mantém os recursos necessários à CI independentemente da infraestrutura runtime. Os cinco repositórios ECR foram mantidos ativos para permitir o desenvolvimento da pipeline sem provisionar o EKS.
+
+| Recurso | Configuração |
+|---|---|
+| Região AWS | us-east-2 |
+| Amazon ECR | Cinco repositórios privados |
+| Nome dos repositórios | `togglemaster-<service_name>` |
+| Tag mutability | IMMUTABLE |
+| Criptografia | AES256 |
+| Scan on push | Habilitado |
+| Autenticação | GitHub Actions OIDC e IAM Role |
+
+A Trust Policy foi atualizada no Terraform após a separação dos repositórios, restringindo a autenticação ao repositório `togglemaster-app-f3` e à branch `main`. A IAM Policy recebeu a permissão `ecr:BatchGetImage`, mantendo a restrição de recursos aos repositórios do projeto. O apply dessas alterações foi concluído com sucesso.
+
+A publicação utiliza as seguintes etapas, após a aprovação das verificações do job:
+
+1. `aws-actions/configure-aws-credentials`: solicita credenciais temporárias via OIDC e assume a IAM Role de publicação.
+2. `aws sts get-caller-identity`: confirma a identidade assumida.
+3. `aws-actions/amazon-ecr-login`: autentica o cliente Docker no registry.
+4. `docker tag`: associa a imagem local ao endereço do ECR e ao SHA completo do commit.
+5. `docker push`: publica a imagem já construída e analisada.
+
+A publicação está condicionada a eventos `push` na branch `main`. Pull requests executam as verificações, mas não publicam imagens. Não são utilizadas Access Keys permanentes para essa integração.
+
+Formato das referências no registry:
+
+```text
+<aws_account_id>.dkr.ecr.us-east-2.amazonaws.com/togglemaster-<service_name>:<commit_sha>
+```
+
+A tag baseada no SHA permite rastrear a imagem até o código que a originou. A imutabilidade impede sobrescrever uma tag existente. O tratamento de reexecuções para um SHA já publicado ainda não foi implementado.
+
+### 6.1. Validação controlada do ECR
+
+Em 03/12/2026, o Quality Gate do Trivy foi temporariamente flexibilizado (`exit-code: '0'`) exclusivamente para validar OIDC, autenticação, tagging e push. As análises e os relatórios permaneceram ativos.
+
+A publicação das cinco imagens foi confirmada. Como evidência, a imagem `auth-service` foi registrada no ECR às 09:04:56 (UTC-03), com tamanho de 7,28 MB e tag `7e2424b2244f8862eab64f8d5ca0ad1a2d18bd24`. O scan nativo do ECR foi concluído, identificando um achado HIGH no pacote `musl:1.2.5-r3` e nenhum CRITICAL naquela imagem. Esse resultado não substitui o relatório Trivy, pois os escopos e bases de vulnerabilidades podem diferir.
+
+Após o teste, todas as imagens publicadas para validação foram removidas, conforme confirmação do responsável pelo projeto. O `exit-code: '1'` foi restaurado e a nova execução voltou a apresentar a reprovação esperada. O teste não constitui aprovação de segurança das imagens nem autorização para implantação em runtime.
+
+## 7. Relatórios, artefatos e evidências
+
+Os resultados são disponibilizados em dois locais principais no GitHub:
+
+- **Actions → execução do workflow → Artifacts:** relatórios SARIF, SBOMs e registros de build.
+- **Security and quality → Code scanning:** resultados submetidos pelas ferramentas de análise, com categorias por microserviço.
+
+A retenção configurada para os artefatos Horusec, Trivy e SBOM é de 30 dias. Para a documentação acadêmica, recomenda-se preservar externamente os relatórios e screenshots relevantes antes do término da retenção.
+
+### 7.1. Artefatos observados após a correção do Horusec
+
+| Categoria | Quantidade | Finalidade |
+|---|---:|---|
+| Docker Build Records | 5 | Evidências da construção |
+| Gitleaks SARIF | 1 | Secret scanning |
+| Horusec SARIF | 5 | SAST por serviço |
+| Trivy SARIF | 5 | Vulnerabilidades das imagens |
+| SBOM CycloneDX | 5 | Inventário de componentes |
+| **Total** | **21** | **Artefatos observados em 03/12/2026** |
+
+### 7.2. Evolução dos alertas
+
+| Data | Evidência | Resultado |
+|---|---|---|
+| 02/12/2026 | Baseline inicial do Code Scanning | 1.733 alertas abertos, 0 fechados |
+| 03/12/2026 | Code Scanning após a correção do Horusec | 1.776 alertas abertos, 0 fechados |
+| 03/12/2026 | Dependabot — Vulnerabilities | 33 alertas exibidos |
+
+Os números representam contagens exibidas pelo GitHub em momentos distintos. Não são contagens de CVEs únicas; uma vulnerabilidade pode ocorrer em diversos componentes ou microserviços. A diferença de 43 alertas no Code Scanning não deve ser atribuída integralmente ao Horusec sem filtrar os resultados por ferramenta e execução. Os alertas do Dependabot pertencem a outra categoria e não devem ser somados automaticamente ao Code Scanning.
+
+Esses registros caracterizam a exposição de problemas pela implantação da CI, não a introdução de novos defeitos pela pipeline. Ainda não foi executado um ciclo completo de remediação e comparação de resultados.
+
+## 8. Dificuldades encontradas e responsabilidades
+
+Durante a implementação, foram identificados problemas no código herdado, na resolução de dependências e na compatibilidade de ferramentas. A abordagem adotada foi diagnosticar a origem antes de alterar a aplicação ou a infraestrutura.
+
+| Ocorrência | Tratamento / situação |
+|---|---|
+| Ruff: imports, exceções genéricas e tipos de valores padrão | Achados reportados; correção de código pertence ao desenvolvimento |
+| Go: entradas ausentes no go.sum e erros de typecheck | Diagnóstico de dependências pendente; não foi confirmada correção dos manifests Go |
+| Serviços Python sem testes unitários | Validação de sintaxe com compileall; ausência de testes documentada |
+| Horusec v2.8.0 incompatível com ambiente Docker observado | Atualização para v2.9.0-beta.3; cinco SARIFs gerados |
+| Hadolint: warnings de boas práticas | Reportados sem bloqueio; revisão dos Dockerfiles pendente |
+| Trivy: vulnerabilidades HIGH e CRITICAL | Gate obrigatório restaurado; remediação pendente |
+| Atualização automática do Dependency Graph Go | Workflow nativo do Dependabot apresentou falha; causa ainda não confirmada |
+| Actions com aviso de Node.js 20 depreciado | Revisão de versões pendente, sem alteração indiscriminada das actions validadas |
+
+A responsabilidade de desenvolvimento abrange código-fonte, testes funcionais/unitários e dependências cuja manutenção pertence à aplicação. DevOps é responsável pelos Dockerfiles, imagens base, pacotes de sistema, ambiente de build, permissões, infraestrutura e mecanismos de entrega. Achados de dependências e compiladores devem ser classificados pela origem antes da atribuição de responsabilidade.
+
+Não foram introduzidas exceções permanentes para mascarar vulnerabilidades, nem refatorações do código herdado para tornar a CI verde.
+
+## 9. Estado consolidado da implementação
+
+| Componente | Estado em 03/12/2026 |
+|---|---|
+| GitHub Actions, reusable workflow e matriz | Implementados e validados |
+| Gitleaks | Execução e artefato validados |
+| Lint Go e Python | Implementados; problemas reportados |
+| Testes Go / Go Vet | Implementados; falhas de dependências pendentes |
+| Python compileall | Implementado; não substitui testes |
+| Horusec | Geração e upload de 5/5 SARIFs validados; publicação individual a conferir |
+| Hadolint | Execução validada |
+| Docker Buildx | 5/5 imagens construídas e verificadas |
+| Trivy e Code Scanning | Validados |
+| SBOM CycloneDX | 5/5 artefatos confirmados |
+| AWS OIDC e login ECR | Validados |
+| ECR Push | 5/5 imagens publicadas no teste e posteriormente removidas |
+| Quality Gate HIGH/CRITICAL | Restaurado após teste; falhas esperadas novamente observadas |
+| Dependency Graph Submission | Não implementado; melhoria opcional |
+| GitOps / Argo CD / EKS | Pendente |
+
+A estrutura funcional da CI está implementada. Isso não significa que a aplicação tenha passado em todos os gates ou que esteja pronta para produção.
+
+## 10. Infraestrutura e próximas etapas
+
+A arquitetura de destino prevê Amazon EKS, Amazon ECR e serviços gerenciados AWS para bancos de dados, cache e mensageria. O provisionamento runtime, os Helm Charts e o GitOps com Argo CD pertencem ao desenvolvimento da infraestrutura e da entrega contínua.
+
+Antes do encerramento definitivo da solução CI/CD, permanecem os seguintes itens:
+
+- Confirmar a publicação individual dos cinco relatórios Horusec no Code Scanning e revisar eventuais falhas operacionais dos analisadores.
+- Definir e implementar dependências entre os gates obrigatórios para publicação, evitando que falhas independentes sejam interpretadas como aprovação global.
+- Tratar reexecuções com tags imutáveis no ECR e avaliar a política de retenção das imagens.
+- Revisar Dockerfiles e componentes de infraestrutura vulneráveis; encaminhar os problemas da aplicação ao desenvolvimento.
+- Avaliar integração adicional com Dependency Graph e revisar o workflow automático de dependências Go.
+- Migrar o IaC para o repositório definitivo, preservar o remote state e concluir a infraestrutura runtime.
+- Integrar a atualização das versões de imagens ao GitOps e ao Argo CD.
+- Configurar proteção de branch/status checks e validar o processo de entrega de ponta a ponta.
+
+## 11. Acompanhamento e documentação
+
+O estado operacional e o ponto de retomada do projeto são mantidos em [docs/checkpoint.md](docs/checkpoint.md). Este README registra a arquitetura, as decisões, os resultados e as limitações da implementação, servindo também como referência para a elaboração posterior da documentação acadêmica da Fase 3.
+
+O histórico de commits segue Conventional Commits com escopos, como `feat(ci)`, `fix(ci)` e `docs(ci)`, facilitando o rastreamento das alterações.
