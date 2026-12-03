@@ -232,7 +232,7 @@ jobs:
           format: 'table'
           severity: 'HIGH,CRITICAL'
           ignore-unfixed: false
-          exit-code: '0' # BYPASS TEMPORARIO DE VALIDAÇÃO DA PIPE CI
+          exit-code: '1' # BYPASS TEMPORARIO DE VALIDAÇÃO DA PIPE CI SE SETADO 0
           skip-setup-trivy: true
       # FASE - AWS AUTHENTICATION
       - name: 🔑 Configure AWS Credentials
