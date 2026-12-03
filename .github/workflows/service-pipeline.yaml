@@ -111,12 +111,13 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${SERVICE_PATH}:/src" \
-            horuszup/horusec-cli:v2.8.0 \
+            horuszup/horusec-cli:v2.9.0-beta.3 \
             horusec start \
               --project-path /src \
               --container-bind-project-path "${SERVICE_PATH}" \
               --output-format sarif \
               --json-output-file /src/horusec.sarif \
+              --log-level debug \
               --return-error
 
       - name: 📦 Upload Horusec SARIF Report
