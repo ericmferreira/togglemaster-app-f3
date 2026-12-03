@@ -1,9 +1,9 @@
 # Checkpoint — ToggleMaster App Fase 3
 
-**Última atualização:** 02/12/2026 — encerramento da sessão  
+**Última atualização:** 03/12/2026 — consolidação da CI  
 **Repositório:** `togglemaster-app-f3`  
-**Etapa atual:** CI — build de containers e análise de vulnerabilidades implementados  
-**Próxima implementação:** geração de SBOM, antes da retomada das integrações com AWS.
+**Etapa atual:** CI funcional validada em laboratório; ajustes de enforcement e CD pendentes  
+**Próxima implementação:** confirmar publicação Horusec no Code Scanning, finalizar gates e reexecuções; depois migrar IaC e retomar runtime.
 
 ## Objetivo deste documento
 
@@ -27,14 +27,21 @@ Registrar a evolução da implementação, as decisões tomadas, as validações
 - [x] Publicação de SARIF do Trivy com categorias distintas por microserviço, confirmada na interface do GitHub.
 - [x] Registro do baseline inicial de segurança: 1.733 alertas abertos no Code Scanning.
 
+- [x] Hadolint v3.1.0: execução validada, warnings não bloqueantes; threshold `error`.
+- [x] Cinco relatórios SARIF do Trivy disponíveis como artefatos.
+- [x] Cinco SBOMs CycloneDX gerados e publicados antes do gate.
+- [x] Atualização da Trust Policy e IAM Policy na camada persistent; commit e apply confirmados.
+- [x] Autenticação AWS via OIDC, login ECR e push de cinco imagens validados em teste controlado.
+- [x] Imagens de teste removidas e gate HIGH/CRITICAL restaurado (`exit-code: '1'`); nova execução reprovada conforme esperado.
+- [x] Horusec atualizado para v2.9.0-beta.3; cinco relatórios SARIF gerados e disponibilizados como artefatos.
+- [x] README atualizado para servir de base à documentação acadêmica.
+
 ### Implementado ou configurado, com validação complementar pendente
 
-- [ ] Confirmar individualmente o resultado das etapas gofmt, Ruff Format, Go Test, Go Vet e Python `compileall`.
-- [ ] Diagnosticar as falhas das verificações Go, particularmente as entradas ausentes no `go.sum`.
-- [ ] Horusec v2.8.0: investigar falhas dos jobs e confirmar execução efetiva dos analisadores, geração de SARIF e publicação no Code Scanning.
-- [ ] Confirmar a disponibilidade dos cinco artefatos SARIF do Trivy na execução do GitHub Actions.
-- [ ] Confirmar nos logs que a etapa `Trivy Security Quality Gate` reprova os jobs na presença de HIGH ou CRITICAL. A interface registra workflows com falha, mas não demonstra isoladamente a causa da reprovação.
-- [ ] Confirmar o escopo da última execução do Gitleaks e a razão pela qual os alertas dos READMEs deixaram de aparecer.
+- [ ] Conferir individualmente gofmt, Ruff Format, Go Test, Go Vet e Python compileall; diagnosticar dependências Go.
+- [ ] Confirmar nos logs ou filtro de ferramenta as cinco publicações Horusec no Code Scanning e eventuais falhas dos analisadores.
+- [ ] Confirmar nos logs individuais a reprovação pelo gate Trivy e o skip das etapas AWS após o bloqueio.
+- [ ] Confirmar o escopo do Gitleaks e a razão do desaparecimento dos alertas dos READMEs.
 
 **Critério de validação:** ferramenta configurada, ferramenta executada e verificação aprovada são estados distintos. Uma ferramenta pode funcionar corretamente e reprovar o job devido aos achados. Não considerar um scan validado apenas porque o job existe.
 
@@ -51,17 +58,24 @@ main-pipeline.yaml
     │   └── Go Test / Go Vet / Python compileall
     ├── horusec
     │   ├── Checkout
-    │   ├── SAST
+    │   ├── SAST (v2.9.0-beta.3)
     │   └── SARIF / Code Scanning
     └── container-build
         ├── Checkout
         ├── Setup Docker Buildx
+        ├── Hadolint
         ├── Build Docker Image
         ├── Verify Docker Image
         ├── Trivy Container Security Scan
         ├── Upload Trivy SARIF Report
         ├── Publish Trivy Code Scanning Results
-        └── Trivy Security Quality Gate
+        ├── Generate SBOM - CycloneDX
+        ├── Upload SBOM Artifact
+        ├── Trivy Security Quality Gate
+        ├── Configure AWS Credentials / Verify AWS Identity
+        ├── Login to Amazon ECR
+        ├── Tag Docker Image
+        └── Push Docker Image to Amazon ECR (push na main)
 ```
 
 | Microserviço | Linguagem |
@@ -72,7 +86,7 @@ main-pipeline.yaml
 | `evaluation-service` | Go |
 | `analytics-service` | Python |
 
-Os três jobs por serviço são independentes durante a implementação da CI. Uma falha de Lint ou SAST não impede a construção e a análise das imagens. Isso permite observar todos os problemas sem mascarar as falhas. A política final de dependências entre jobs deverá ser definida antes de habilitar a publicação no ECR.
+Os três jobs por serviço são independentes durante a implementação da CI. Uma falha de Lint ou SAST não impede a construção e a análise das imagens. Isso permite observar todos os problemas sem mascarar as falhas. A publicação no ECR já foi validada; a política definitiva de dependências entre jobs permanece pendente. Gitleaks também é independente.
 
 ### Container Build
 
@@ -80,11 +94,11 @@ Os três jobs por serviço são independentes durante a implementação da CI. U
 - Contexto de build: diretório individual do microserviço.
 - Dockerfile: `<service_path>/Dockerfile`.
 - Tag local: `${{ inputs.service_name }}:${{ github.sha }}`.
-- `push: false` e `load: true`: imagem disponível no Docker local, sem publicação em registry.
+- `push: false` e `load: true`: imagem disponível no Docker local, sem publicação pelo Buildx; o push explícito ocorre posteriormente.
 - Cache do GitHub Actions (`type=gha`), com `scope` individual por serviço e `mode=max` na exportação.
 - Validação por `docker image inspect`.
 
-O build, o Trivy e a futura geração de SBOM devem compartilhar o mesmo job para reutilizar a imagem construída. O cache de build não substitui a imagem local, que é descartada com o runner ao término do job.
+O build, o Trivy, o SBOM e o push ECR compartilham o mesmo job para reutilizar a imagem construída. O cache de build não substitui a imagem local, que é descartada com o runner ao término do job.
 
 ## 3. Decisões técnicas
 
@@ -94,18 +108,18 @@ O build, o Trivy e a futura geração de SBOM devem compartilhar o mesmo job par
 | Workflow reutilizável com matriz | Evitar duplicação entre os cinco serviços. |
 | Gitleaks no workflow principal | Secret scanning global, sem repetição por serviço. |
 | Horusec em job independente | Falhas de Lint não devem impedir o SAST. |
-| Horusec v2.8.0 | Versão estável escolhida; idade e compatibilidade devem ser consideradas. |
+| Horusec v2.9.0-beta.3 | Substitui v2.8.0 devido à falha operacional de detecção do Docker; cinco SARIFs confirmados. |
 | Relatórios SARIF por serviço | Facilitar identificação e acompanhamento dos achados. |
 | Não implementar pytest | Os serviços Python não possuem testes unitários. |
 | Continuar verificações após falhas de Lint | Obter os resultados das demais etapas sem ocultar o estado de falha. |
 | Build independente durante a implementação | Permitir validar a CI de containers apesar de problemas herdados da aplicação. |
-| Build Once | Reutilizar a mesma imagem para scan, SBOM e futura publicação. |
+| Build Once | Reutilizar a mesma imagem para scan, SBOM e publicação. |
 | Tags baseadas no commit SHA | Rastreabilidade entre código-fonte e imagem. |
 | Trivy com relatório completo e gate separado | Preservar visibilidade de todas as severidades e bloquear HIGH/CRITICAL. |
 | Não ignorar vulnerabilidades sem correção | Manter `ignore-unfixed: false`. |
 | Preservar o código original | O escopo é DevOps, não refatoração da aplicação. |
 | Separação de responsabilidades | Problemas do código são responsabilidade do desenvolvimento; problemas da infraestrutura e do processo de entrega são responsabilidade de DevOps. |
-| ECR e OIDC após retomada do IaC | Integração depende dos recursos e permissões AWS necessários. |
+| ECR e OIDC na camada persistent | Recursos já existentes permitiram concluir a integração sem provisionar runtime. |
 | Conventional Commits com escopo | Facilitar a identificação de alterações no histórico. |
 
 ### Limites de responsabilidade
@@ -114,7 +128,7 @@ O build, o Trivy e a futura geração de SBOM devem compartilhar o mesmo job par
 - **DevOps/Infraestrutura:** configuração das pipelines, Dockerfiles, imagens base, pacotes de sistema, ambiente de build, permissões, publicação de relatórios, Quality Gates, infraestrutura AWS e entrega.
 - **Casos que exigem diagnóstico:** dependências Go, vulnerabilidades de bibliotecas e ferramentas de compilação devem ser classificadas conforme a origem do problema. Não assumir que todo achado do Trivy é de infraestrutura nem que toda falha de compilação é defeito de código.
 
-Não modificar o código herdado para tornar a pipeline verde. Registrar e encaminhar os problemas de desenvolvimento; corrigir os problemas de infraestrutura sob responsabilidade de DevOps. Não flexibilizar gates nem criar exceções indiscriminadas para contornar os achados.
+Não modificar o código herdado para tornar a pipeline verde. Registrar e encaminhar os problemas de desenvolvimento; corrigir os problemas de infraestrutura sob responsabilidade de DevOps. Não flexibilizar gates nem criar exceções indiscriminadas para contornar os achados. A única flexibilização autorizada foi o teste controlado de integração ECR, já encerrado e revertido.
 
 ## 4. Segurança de containers — Trivy
 
@@ -139,7 +153,7 @@ Não modificar o código herdado para tornar a pipeline verde. Registrar e encam
 | HIGH | Sim | Sim |
 | CRITICAL | Sim | Sim |
 
-A publicação dos relatórios precede o Quality Gate. O futuro push ao ECR deve ocorrer somente após a aprovação das verificações obrigatórias. Não utilizar `continue-on-error` para neutralizar o gate.
+A publicação dos relatórios precede o Quality Gate. O push ao ECR está configurado para ocorrer somente após a aprovação das verificações obrigatórias. Não utilizar `continue-on-error` para neutralizar o gate.
 
 **Atenção:** `fail-fast: false` permite que os demais serviços continuem executando. A falha de um serviço reprova o workflow, mas não bloqueia automaticamente steps de publicação de outros serviços executadas em jobs independentes. Antes do CD, definir se a publicação deve ser bloqueada por serviço ou globalmente e implementar as dependências necessárias. Bloqueio de merge também exigirá Rulesets ou proteção de branch com status checks obrigatórios.
 
@@ -174,37 +188,56 @@ A execução mais recente discutida gerou SARIF sem leaks reportados. Os possív
 
 ### Horusec
 
-Os jobs de Security Scan apresentaram falhas. Ainda não foi estabelecido se decorreram de achados ou de erros operacionais. Validar disponibilidade da imagem e dos analisadores, montagem dos caminhos, geração do SARIF, artefatos e publicação por categoria. A integração funcional do Trivy com Code Scanning não comprova a integração do Horusec.
+A versão v2.8.0 baixava corretamente, mas interrompia a execução antes do SAST com `docker not found` e `Your docker version is below of: error=19.3`. O Docker do runner estava operacional. A troca para `horuszup/horusec-cli:v2.9.0-beta.3` resolveu o impedimento observado: cinco artefatos Horusec passaram a ser gerados. O parâmetro `--log-level debug` foi recomendado para diagnóstico; confirmar no YAML final se está presente e retornar a `info` quando não for mais necessário. Manter Docker socket, paths de montagem e `--return-error`; não desativar analisadores para contornar problemas. Confirmar publicação individual e motivo das falhas restantes pelos logs. Não atribuir automaticamente os 43 alertas adicionais ao Horusec.
+
+### Hadolint
+
+Action `hadolint/hadolint-action@v3.1.0`, `failure-threshold: error`, `format: tty`, antes do build. No targeting-service foram observados warnings DL3008, DL3045, DL3013 e DL3042. O job prosseguiu; remediação dos Dockerfiles permanece no escopo DevOps.
+
+### Dependency Graph e manutenção de actions
+
+O workflow automático `Graph Update: go_modules in /auth-service, /evaluation-service`, disparado por dependabot[bot], apresentou falha. A relação com go.sum ausente é hipótese, não diagnóstico confirmado. A submissão dos SBOMs ao Dependency Graph não foi implementada; é melhoria opcional. Revisar também warnings de depreciação Node.js 20 das actions, sem misturar com a correção das ferramentas.
 
 ### GitHub Code Scanning
 
 A interface observada nesta sessão utiliza o nome `Security and quality`. A publicação dos relatórios do Trivy já funciona; não é necessário habilitar CodeQL ou Issues para essa integração. As permissões discutidas no workflow chamador são `contents: read`, `actions: read` e `security-events: write`. Não alterar configurações globais desnecessariamente. Verificar regras de proteção de branch posteriormente.
 
-## 6. Próximas etapas
+## 6. Integrações concluídas em 03/12/2026
 
-1. [ ] Implementar geração de SBOM em CycloneDX, reutilizando o Trivy no job `container-build`.
-2. [ ] Posicionar geração e upload do SBOM antes do Quality Gate, para preservar o inventário mesmo quando HIGH/CRITICAL forem encontrados. Garantir que falhas operacionais anteriores não impeçam indevidamente a aplicação do gate.
-3. [ ] Validar SBOMs dos cinco serviços e sua disponibilização como artefatos.
-4. [ ] Confirmar nos logs o comportamento do Quality Gate e revisar as pendências do Horusec/Gitleaks, sem refatorar a aplicação.
-5. [ ] Atualizar `README.md` e documentação acadêmica com o estado validado.
-6. [ ] Retomar o repositório de IaC e concluir os recursos necessários às integrações AWS.
-7. [ ] Configurar autenticação AWS via OIDC e permissões IAM necessárias.
-8. [ ] Definir a política final de gates e dependências entre jobs, além da estratégia de tags do ECR (SHA já utilizado localmente).
-9. [ ] Implementar push ao Amazon ECR após aprovação dos gates e somente nos eventos autorizados.
-10. [ ] Integrar a entrega com GitOps e Argo CD.
-11. [ ] Configurar proteção de branch/status checks e validar a pipeline de ponta a ponta.
+### SBOM e evidências
 
-## 7. Ponto de retomada
+- `trivy image --format cyclonedx --output <service_name>-sbom.cdx.json <service_name>:<commit_sha>`.
+- Artefatos `sbom-<service_name>`, retenção de 30 dias; geração antes do gate.
+- Após a correção Horusec, 21 artefatos observados: 5 registros Docker Buildx, 1 Gitleaks SARIF, 5 Horusec SARIF, 5 Trivy SARIF e 5 SBOMs.
+- Code Scanning: 1.733 alertas abertos em 02/12; 1.776 em 03/12 (0 fechados). São alertas, não CVEs únicas; não atribuir a diferença a uma ferramenta sem filtrar. Dependabot exibia 33 alertas separadamente.
+- Preservar screenshots e relatórios localmente para a documentação acadêmica antes da expiração dos artefatos.
 
-A sessão foi encerrada após a implementação do Trivy e a confirmação dos relatórios no GitHub Code Scanning. As cinco imagens Docker foram construídas com sucesso. A política HIGH/CRITICAL está definida e implementada; a causa exata da falha dos jobs ainda deve ser confirmada nos logs do gate.
+### AWS persistent e ECR
 
-**Próxima implementação: SBOM em CycloneDX.** Reaproveitar o Trivy já instalado, dentro do job `container-build`, antes do gate. Não introduzir uma nova ferramenta sem necessidade. Não antecipar ECR, OIDC ou CD antes de retomar o IaC. Preservar a separação das responsabilidades entre desenvolvimento e DevOps.
+- Região `us-east-2`; cinco repositórios privados `togglemaster-<service_name>`, tags IMMUTABLE, AES256 e scan on push.
+- Role `ToggleMaster-GitHubActions-ECR-Publisher`; Trust Policy atualizada para `repo:ericmferreira@59850996/togglemaster-app-f3@1481351834:ref:refs/heads/main`.
+- Policy ECR recebeu `ecr:BatchGetImage`; commit e terraform apply confirmados pelo usuário. Não recriar recursos. Remote state persistent permanece separado do runtime.
+- OIDC com `id-token: write` no workflow chamador e no job container-build; credenciais temporárias, sem Access Keys permanentes.
+- `aws-actions/configure-aws-credentials@v6.3.1`, `aws sts get-caller-identity`, `aws-actions/amazon-ecr-login@v2`, `docker tag` e `docker push`.
+- Publicação apenas em push na main, após sucesso das etapas do próprio job; tag SHA completa do commit.
+- Teste autorizado: gate Trivy temporariamente em `exit-code: '0'`, mantendo relatórios. Cinco imagens publicadas e confirmadas. Auth-service: 7,28 MB, tag `7e2424b2244f8862eab64f8d5ca0ad1a2d18bd24`, publicação às 09:04:56 (UTC-03), scan ECR com 1 HIGH (musl:1.2.5-r3) e 0 CRITICAL.
+- Todas as imagens de teste removidas; gate restaurado e commit `fix(ci): restore mandatory Trivy security quality gate` confirmado. Não usar imagens reprovadas no runtime.
 
-Último commit de implementação sugerido (execução não confirmada):
+## 7. Ponto de retomada e próximas etapas
 
-```text
-feat(ci): integrate Trivy container scanning and security quality gate
-```
+**CI funcional implementada e validada em laboratório; a aplicação não está aprovada em segurança.** Não refazer build, SBOM, OIDC ou push. Antes de declarar encerramento definitivo da CI:
+
+1. [ ] Confirmar publicação Horusec no Code Scanning por serviço e revisar resultados/logs do gate Trivy.
+2. [ ] Definir dependências obrigatórias para publicação: Gitleaks, Lint/Test, Horusec e Trivy. Atualmente falhas de outros jobs não bloqueiam um push que passe no container-build; decidir política global ou por serviço. Não introduzir bypass permanente.
+3. [ ] Tratar reexecuções com tags imutáveis no ECR e avaliar lifecycle policy (não configurada na evidência apresentada).
+4. [ ] Avaliar submissão dos SBOMs ao Dependency Graph (opcional), erro do workflow Go e avisos de Node.js 20.
+5. [ ] Revisar Dockerfiles, imagens base e pacotes de sistema; encaminhar achados de código ao desenvolvimento. Não refatorar a aplicação para tornar a pipeline verde.
+6. [ ] Commitar README e checkpoint atualizados: `docs(ci): consolidate CI implementation and validation results` (sugerido; ainda não confirmado).
+7. [ ] Migrar IaC para o repositório definitivo, incluindo Terraform, Helm/GitOps e documentação; preservar backend e state existentes, validar plan antes de apply.
+8. [ ] Retomar infraestrutura runtime (EKS, bancos, cache, mensageria e demais recursos), evitando provisionamento antecipado desnecessário.
+9. [ ] Integrar CD via GitOps/Argo CD e versionamento das imagens; configurar proteção da main/status checks e validar ponta a ponta.
+
+Não assumir que a camada persistent inclui DynamoDB apenas porque o usuário informou mantê-lo ativo; sua declaração/provisionamento não foi verificado nos arquivos persistent discutidos. Não assumir que o IaC runtime já está migrado.
 
 ## 8. Histórico de checkpoints
 
@@ -214,6 +247,11 @@ feat(ci): integrate Trivy container scanning and security quality gate
 | 02/12/2026 | Observados achados reais do Ruff e erros de resolução de dependências Go. Implementado Docker Buildx, com build e validação de 5/5 imagens. |
 | 02/12/2026 | Implementado Trivy, relatório SARIF e gate HIGH/CRITICAL. Confirmada a integração das cinco categorias com GitHub Code Scanning. Baseline de 1.733 alertas abertos registrado. |
 | 02/12/2026 | Encerramento da sessão: formalizada a separação de responsabilidades entre desenvolvimento e infraestrutura. SBOM definido como próximo passo; ECR/OIDC/CD aguardam IaC. |
+
+| 03/12/2026 | ECR existente reaproveitado; IAM e Trust Policy atualizadas, apply confirmado. Hadolint implementado e warnings observados. |
+| 03/12/2026 | SBOM CycloneDX, OIDC e ECR Push implementados; cinco imagens publicadas em teste controlado, removidas e gate restaurado. |
+| 03/12/2026 | Horusec v2.8.0 falhou na detecção do Docker; atualização para v2.9.0-beta.3 permitiu cinco SARIFs. Total de 21 artefatos e 1.776 alertas no Code Scanning. |
+| 03/12/2026 | README e checkpoint atualizados; pendências finais de enforcement, tags imutáveis e CD registradas. |
 
 ## 9. Manutenção deste documento
 
