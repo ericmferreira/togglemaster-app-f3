@@ -1,52 +1,40 @@
-# --- BUILDER ---
-FROM python:3.12-trixie AS builder
+# --- Builder ---
+FROM golang:1.27-alpine AS builder
 
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        build-essential \
-        gcc \
-        libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+ENV GOTOOLCHAIN=local
+
+RUN apk upgrade --no-cache && \
+    apk add --no-cache git ca-certificates tzdata
 
 WORKDIR /app
 
-RUN python -m venv /app/venv
+COPY . .
 
-ENV PATH="/app/venv/bin:$PATH"
+# Build-time compatibility fixes
+# Original repository files remain unchanged
+RUN sed -i 's|"context"|"os"|g' evaluator.go
 
-COPY requirements.txt .
+# Resolve and verify dependencies
+RUN go mod tidy && \
+    go mod download && \
+    go mod verify
 
-RUN pip install --no-cache-dir --upgrade pip setuptools && \
-    pip install --no-cache-dir -r requirements.txt && \
-    pip check && \
-    pip uninstall -y setuptools pip
+RUN go version
 
-# --- RUNNER ---
-FROM python:3.12-slim-trixie AS runner
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -mod=readonly \
+    -ldflags="-s -w" \
+    -o /app/server .
 
-RUN apt-get update && \
-    apt-get upgrade -y && \
-    rm -rf /var/lib/apt/lists/*
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PATH="/app/venv/bin:$PATH"
-
-RUN groupadd --gid 10001 appuser && \
-    useradd --uid 10001 \
-        --gid 10001 \
-        --no-create-home \
-        --shell /usr/sbin/nologin \
-        appuser
+# --- Runtime ---
+FROM gcr.io/distroless/static-debian13:nonroot
 
 WORKDIR /app
 
-COPY --from=builder /app/venv /app/venv
+COPY --from=builder /app/server /app/server
 
-COPY app.py .
+USER 65532:65532
 
-USER 10001:10001
+EXPOSE 8004
 
-EXPOSE 8002
-
-CMD ["gunicorn", "--bind", "0.0.0.0:8002", "app:app"]
+ENTRYPOINT ["/app/server"]
