@@ -1,5 +1,5 @@
 # --- BUILDER ---
-FROM python:3.12 AS builder
+FROM python:3.12-trixie AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -13,17 +13,17 @@ ENV PATH="/app/venv/bin:$PATH"
 
 COPY requirements.txt .
 
-RUN pip install --upgrade pip && \
-    pip install setuptools==69.5.1 && \
-    pip install Werkzeug==2.2.3 && \
-    pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip setuptools \
+    && pip install --no-cache-dir -r requirements.txt \
+    && pip check \
+    && pip uninstall -y setuptools \
+    && pip uninstall -y pip
 
 # --- RUNNER ---
-FROM python:3.12-slim AS runner
+FROM python:3.12-slim-trixie AS runner
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    wget \
+RUN apt-get update \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
