@@ -1,0 +1,82 @@
+vulnerabilities:
+
+  # util-linux
+  - id: CVE-2026-76642
+    purls: &util_linux_packages
+      - "pkg:deb/debian/bsdutils"
+      - "pkg:deb/debian/libblkid1"
+      - "pkg:deb/debian/liblastlog2-2"
+      - "pkg:deb/debian/libmount1"
+      - "pkg:deb/debian/libsmartcols1"
+      - "pkg:deb/debian/libuuid1"
+      - "pkg:deb/debian/login"
+      - "pkg:deb/debian/mount"
+      - "pkg:deb/debian/util-linux"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  - id: CVE-2026-78408
+    purls: *util_linux_packages
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  - id: CVE-2026-78409
+    purls: *util_linux_packages
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  - id: CVE-2026-78410
+    purls: *util_linux_packages
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  # ncurses
+  - id: CVE-2025-69720
+    purls:
+      - "pkg:deb/debian/libncursesw6"
+      - "pkg:deb/debian/libtinfo6"
+      - "pkg:deb/debian/ncurses-base"
+      - "pkg:deb/debian/ncurses-bin"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  # SQLite
+  - id: CVE-2026-119373
+    purls:
+      - "pkg:deb/debian/libsqlite3-0"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  - id: CVE-2026-119374
+    purls:
+      - "pkg:deb/debian/libsqlite3-0"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  - id: CVE-2026-119379
+    purls:
+      - "pkg:deb/debian/libsqlite3-0"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  # systemd
+  - id: CVE-2026-16742
+    purls:
+      - "pkg:deb/debian/libsystemd0"
+      - "pkg:deb/debian/libudev1"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  # ACL
+  - id: CVE-2026-54369
+    purls:
+      - "pkg:deb/debian/libacl1"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. No fix reported for Debian 13."
+
+  # Perl
+  - id: CVE-2026-9538
+    purls:
+      - "pkg:deb/debian/perl-base"
+    expired_at: 2027-02-28
+    statement: "Temporary exception. Vendor fix deferred."
