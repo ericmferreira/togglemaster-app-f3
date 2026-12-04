@@ -2,7 +2,7 @@
 
 Repositório da aplicação ToggleMaster, utilizado na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture.
 
-**Estado da implementação:** 03/12/2026 — CI funcional implementada e integrações de build, segurança e publicação no Amazon ECR validadas em laboratório. IaC migrado e runtime declarado parcialmente. Continuous Delivery pendente.
+**Estado da implementação:** 04/12/2026 — revisão local das cinco imagens realizada; validação final do Analytics V5, CI integrada e homologação funcional pendentes.
 
 ## 1. Objetivo e escopo
 
@@ -37,7 +37,8 @@ togglemaster-app-f3/
 ├── flag-service/
 ├── targeting-service/
 ├── docs/
-│   └── checkpoint.md
+│   ├── checkpoint.md
+│   └── container-hardening.md
 └── README.md
 ```
 
@@ -151,7 +152,7 @@ A análise foi dividida em dois scans, com objetivos diferentes:
 | exit-code | 0 | 1 |
 | ignore-unfixed | false | false |
 
-O primeiro scan disponibiliza o relatório completo como artefato e envia os resultados para Code Scanning, com categoria `trivy-<service_name>`. O segundo reaproveita a instalação do Trivy e aplica a política bloqueante. Vulnerabilidades sem correção disponível não são excluídas da análise.
+O primeiro scan disponibiliza o relatório completo como artefato e envia os resultados para Code Scanning, com categoria `trivy-<service_name>`. O segundo reaproveita a instalação do Trivy e aplica a política bloqueante. Vulnerabilidades sem correção disponível não são excluídas globalmente. Em 04/12 foi definida a adaptação do gate para exceções temporárias por serviço, com CVE/PURL, expiração e justificativa; confirmar o YAML final e sua execução. Os relatórios SARIF devem permanecer sem essas exceções.
 
 A geração dos relatórios e dos SBOMs precede o gate para preservar evidências mesmo quando a imagem é reprovada. O uso do formato table no gate mantém o filtro de severidade separado da geração do SARIF.
 
@@ -259,7 +260,7 @@ A retenção configurada para os artefatos Horusec, Trivy e SBOM é de 30 dias. 
 
 Os números representam contagens exibidas pelo GitHub em momentos distintos. Não são contagens de CVEs únicas; uma vulnerabilidade pode ocorrer em diversos componentes ou microserviços. A diferença de 43 alertas no Code Scanning não deve ser atribuída integralmente ao Horusec sem filtrar os resultados por ferramenta e execução. Os alertas do Dependabot pertencem a outra categoria e não devem ser somados automaticamente ao Code Scanning.
 
-Esses registros caracterizam a exposição de problemas pela implantação da CI, não a introdução de novos defeitos pela pipeline. Ainda não foi executado um ciclo completo de remediação e comparação de resultados.
+Esses registros caracterizam a exposição de problemas pela implantação da CI, não a introdução de novos defeitos pela pipeline. Esses registros precedem a remediação local de 04/12/2026; a nova comparação está em [docs/container-hardening.md](docs/container-hardening.md). Não são diretamente comparáveis às contagens HIGH/CRITICAL dos JSONs locais.
 
 ## 8. Dificuldades encontradas e responsabilidades
 
@@ -271,8 +272,8 @@ Durante a implementação, foram identificados problemas no código herdado, na 
 | Go: entradas ausentes no go.sum e erros de typecheck | Diagnóstico de dependências pendente; não foi confirmada correção dos manifests Go |
 | Serviços Python sem testes unitários | Validação de sintaxe com compileall; ausência de testes documentada |
 | Horusec v2.8.0 incompatível com ambiente Docker observado | Atualização para v2.9.0-beta.3; cinco SARIFs gerados |
-| Hadolint: warnings de boas práticas | Reportados sem bloqueio; revisão dos Dockerfiles pendente |
-| Trivy: vulnerabilidades HIGH e CRITICAL | Gate obrigatório restaurado; remediação pendente |
+| Hadolint: warnings de boas práticas | Reportados sem bloqueio; revisão dos Dockerfiles realizada localmente; reexecução Hadolint pendente |
+| Trivy: vulnerabilidades HIGH e CRITICAL | Remediação local realizada; exceções residuais delimitadas; CI final pendente |
 | Atualização automática do Dependency Graph Go | Workflow nativo do Dependabot apresentou falha; causa ainda não confirmada |
 | Actions com aviso de Node.js 20 depreciado | Revisão de versões pendente, sem alteração indiscriminada das actions validadas |
 
@@ -299,7 +300,7 @@ Não foram introduzidas exceções permanentes para mascarar vulnerabilidades, n
 | Quality Gate HIGH/CRITICAL | Restaurado após teste; falhas esperadas novamente observadas |
 | Dependency Graph Submission | Não implementado; melhoria opcional |
 | Trivy filesystem (SCA) | Implementado; gate independente |
-| EKS | Declarado no IaC; sem apply |
+| EKS | Runtime tratado no repositório IaC; consultar checkpoint de provisionamento/destroy |
 | GitOps / Argo CD | Pendente |
 
 A estrutura funcional da CI está implementada. Isso não significa que a aplicação tenha passado em todos os gates ou que esteja pronta para produção.
@@ -313,9 +314,9 @@ Antes do encerramento definitivo da solução CI/CD, permanecem os seguintes ite
 - Confirmar a publicação individual dos cinco relatórios Horusec no Code Scanning e revisar eventuais falhas operacionais dos analisadores.
 - Definir e implementar dependências entre os gates obrigatórios para publicação, evitando que falhas independentes sejam interpretadas como aprovação global.
 - Tratar reexecuções com tags imutáveis no ECR e avaliar a política de retenção das imagens.
-- Revisar Dockerfiles e componentes de infraestrutura vulneráveis; encaminhar os problemas da aplicação ao desenvolvimento.
+- Confirmar gates locais e CI das imagens revisadas; encaminhar os problemas da aplicação ao desenvolvimento.
 - Avaliar integração adicional com Dependency Graph e revisar o workflow automático de dependências Go.
-- Concluir a infraestrutura runtime no repositório IaC já migrado; Network, IAM, EKS e DynamoDB validados declarativamente (49 recursos esperados).
+- Retomar o runtime no repositório IaC já migrado, após confirmação do plano e da CI. Consultar o checkpoint IaC para estado de provisionamento e destroy.
 - Integrar a atualização das versões de imagens ao GitOps e ao Argo CD.
 - Configurar proteção de branch/status checks e validar o processo de entrega de ponta a ponta.
 
@@ -329,3 +330,18 @@ O histórico de commits segue Conventional Commits com escopos, como `feat(ci)`,
 ## 12. Checkpoint integrado — 03/12/2026
 
 O IaC está em `togglemaster-iac-f3`. Bootstrap S3 e camada persistent (ECR/OIDC) estão provisionados. O runtime ainda não sofreu apply. Network, IAM, EKS e DynamoDB foram implementados e validados por etapas. Próximo módulo: SQS. A tabela DynamoDB da Fase 2 não existe mais; será criada no runtime. O histórico integrado está no checkpoint do repositório IaC.
+
+## 13. Atualização — sanitização dos containers (04/12/2026)
+
+| Serviço | Versão analisada | HIGH antes → depois | CRITICAL antes → depois | Total antes → depois | Redução | MB antes → depois |
+|---|---|---:|---:|---:|---:|---:|
+| Analytics (original) | V4 | 230 → 47 | 6 → 0 | 236 → 47 | 80,08% | 345,98 → 212,02 |
+| Analytics (baseline reconstruída) | V4 | 61 → 47 | 0 → 0 | 61 → 47 | 22,95% | 246,41 → 212,02 |
+| Auth | V2 | 42 → 1 | 1 → 0 | 43 → 1 | 97,67% | 17,52 → 12,86 |
+| Evaluation | V1 | 28 → 0 | 1 → 0 | 29 → 0 | 100,00% | 21,83 → 17,65 |
+| Flag | V1 | 140 → 47 | 6 → 0 | 146 → 47 | 67,81% | 197,94 → 154,03 |
+| Targeting | V1 | 144 → 47 | 6 → 0 | 150 → 47 | 68,67% | 201,12 → 154,03 |
+
+A V5 do Analytics padroniza UID/GID 10001:10001; seu novo scan ainda não está registrado. Auth V2 e Evaluation V1 tiveram gate local zero informado. Analytics V4 teve 47 supressões e gate zero informado. Flag e Targeting V1 possuem o mesmo conjunto residual de 47 ocorrências sem versão corretiva indicada; confirmar a aprovação final dos respectivos gates. Não há confirmação de CI integral verde nem de funcionamento ponta a ponta.
+
+As decisões e evidências detalhadas estão em [docs/container-hardening.md](docs/container-hardening.md).
