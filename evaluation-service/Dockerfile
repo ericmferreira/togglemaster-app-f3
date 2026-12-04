@@ -16,6 +16,8 @@ RUN sed -i 's|"context"|"os"|g' evaluator.go
 
 # Resolve and verify dependencies
 RUN go mod tidy && \
+    go get golang.org/x/net@v0.62.0 && \
+    go mod tidy && \
     go mod download && \
     go mod verify
 
