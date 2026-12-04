@@ -280,17 +280,32 @@ jobs:
           retention-days: 30
           if-no-files-found: error          
 
-      - name: 🚨 Trivy Security Quality Gate # QUALITY GATE QUE VAI FALHAR A PIPE CASO HIGH E CRITICAL SEJAM IDENTIFICADAS
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: 'image'
-          image-ref: ${{ inputs.service_name }}:${{ github.sha }}
-          scanners: 'vuln'
-          format: 'table'
-          severity: 'HIGH,CRITICAL'
-          ignore-unfixed: false
-          exit-code: '1' # BYPASS TEMPORARIO DE VALIDAÇÃO DA PIPE CI SE SETADO 0
-          skip-setup-trivy: true
+      - name: 🚨 Trivy Security Quality Gate
+        shell: bash
+        env:
+          SERVICE_PATH: ${{ inputs.service_path }}
+          IMAGE_REF: ${{ inputs.service_name }}:${{ github.sha }}
+        run: |
+          IGNORE_FILE="${SERVICE_PATH}/.trivyignore.yaml"
+          IGNORE_ARGS=(--ignorefile /dev/null)
+
+          if [[ -f "${IGNORE_FILE}" ]]; then
+            echo "Applying vulnerability exceptions: ${IGNORE_FILE}"
+            IGNORE_ARGS=(--ignorefile "${IGNORE_FILE}")
+          else
+            echo "No vulnerability exceptions configured."
+          fi
+
+          trivy image \
+            --image-src docker \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed=false \
+            --show-suppressed \
+            --exit-code 1 \
+            "${IGNORE_ARGS[@]}" \
+            "${IMAGE_REF}"
+
       # FASE - AWS AUTHENTICATION
       - name: 🔑 Configure AWS Credentials
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
