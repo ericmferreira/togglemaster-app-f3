@@ -1,0 +1,12 @@
+vulnerabilities:
+  - id: CVE-2026-32286
+    purls:
+      - "pkg:golang/github.com/jackc/pgproto3/v2@v2.3.3"
+    expired_at: 2027-02-28
+    statement: >
+      Temporary risk acceptance. No fix available for the
+      affected module version at the time of assessment.
+      Exploitation requires a malicious or compromised
+      PostgreSQL server. The target architecture uses
+      private Amazon RDS instances with restricted network
+      access and infrastructure-controlled connection settings.

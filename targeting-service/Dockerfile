@@ -1,46 +1,51 @@
 # --- BUILDER ---
-FROM python:3.9 AS builder
+FROM python:3.12-trixie AS builder
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    gcc \
-    libpq-dev \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        gcc \
+        libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN python3.9 -m venv /app/venv
+WORKDIR /app
+
+RUN python -m venv /app/venv
 
 ENV PATH="/app/venv/bin:$PATH"
 
 COPY requirements.txt .
 
-RUN pip install --upgrade pip && \
-    pip install setuptools==69.5.1 && \
-    pip install Werkzeug==2.2.3 && \
-    pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip setuptools && \
+    pip install --no-cache-dir -r requirements.txt && \
+    pip check && \
+    pip uninstall -y setuptools pip
 
-    
 # --- RUNNER ---
-FROM python:3.9-slim AS runner
+FROM python:3.12-slim-trixie AS runner
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    curl \
-    wget \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/venv/bin:$PATH"
 
-COPY --from=builder /app/venv /app/venv
+RUN groupadd --gid 10001 appuser && \
+    useradd --uid 10001 \
+        --gid 10001 \
+        --no-create-home \
+        --shell /usr/sbin/nologin \
+        appuser
 
 WORKDIR /app
-        
-RUN useradd -m appuser && chown -R appuser:appuser /app
 
-COPY . .
+COPY --from=builder /app/venv /app/venv
 
-USER appuser
+COPY app.py .
+
+USER 10001:10001
 
 EXPOSE 8003
 

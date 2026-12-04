@@ -1,27 +1,52 @@
-FROM golang:1.21-alpine AS builder
+# --- BUILDER ---
+FROM python:3.12-trixie AS builder
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        gcc \
+        libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY . .
+RUN python -m venv /app/venv
 
-RUN go mod tidy && go mod download
+ENV PATH="/app/venv/bin:$PATH"
 
-# Removendo o pacote context e adicionando o pacote os para evitar conflitos de importação
-RUN sed -i 's|"context"|"os"|g' evaluator.go
+COPY requirements.txt .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /app/server .
+RUN pip install --no-cache-dir --upgrade pip setuptools && \
+    pip install --no-cache-dir -r requirements.txt && \
+    pip check && \
+    pip uninstall -y setuptools pip
 
-# --- Runtime ---
-FROM alpine:3.20
+# --- RUNNER ---
+FROM python:3.12-slim-trixie AS runner
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/venv/bin:$PATH"
+
+RUN groupadd --gid 10001 appuser && \
+    useradd --uid 10001 \
+        --gid 10001 \
+        --no-create-home \
+        --shell /usr/sbin/nologin \
+        appuser
 
 WORKDIR /app
 
-# Copia apenas o executável final
-COPY --from=builder /app/server /app/server
+COPY --from=builder /app/venv /app/venv
 
-# Porta esperada pela aplicação
-EXPOSE 8004
+COPY app.py .
 
-ENTRYPOINT ["/app/server"]
+USER 10001:10001
+
+EXPOSE 8002
+
+CMD ["gunicorn", "--bind", "0.0.0.0:8002", "app:app"]
