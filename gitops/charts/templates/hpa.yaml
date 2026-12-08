@@ -1,0 +1,46 @@
+
+{{- range .Values.services }}
+{{- if .hpa }}
+{{- if .hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .name }}-hpa
+  namespace: {{ $.Release.Namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ .name }}
+
+  minReplicas: {{ .hpa.minReplicas }}
+  maxReplicas: {{ .hpa.maxReplicas }}
+
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: {{ .hpa.cpuUtilization }}
+
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: {{ .hpa.scaleUp.stabilizationWindowSeconds }}
+      selectPolicy: {{ .hpa.scaleUp.selectPolicy }}
+      policies:
+        - type: {{ .hpa.scaleUp.policies.type }}
+          value: {{ .hpa.scaleUp.policies.value }}
+          periodSeconds: {{ .hpa.scaleUp.policies.periodSeconds }}
+
+    scaleDown:
+      stabilizationWindowSeconds: {{ .hpa.scaleDown.stabilizationWindowSeconds }}
+      selectPolicy: {{ .hpa.scaleDown.selectPolicy }}
+      policies:
+        - type: {{ .hpa.scaleDown.policies.type }}
+          value: {{ .hpa.scaleDown.policies.value }}
+          periodSeconds: {{ .hpa.scaleDown.policies.periodSeconds }}
+{{- end }}
+{{- end }}
+{{- end }}

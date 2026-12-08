@@ -1,0 +1,67 @@
+
+{{- range .Values.services }}
+{{- if .keda }}
+{{- if .keda.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ .keda.name }}-scaledobject
+  namespace: {{ $.Release.Namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ .name }}
+
+  minReplicaCount: {{ .keda.minReplicas }}
+  maxReplicaCount: {{ .keda.maxReplicas }}
+  cooldownPeriod: {{ .keda.scaleDownDelaySeconds }}
+
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: {{ .keda.name }}-hpa
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: {{ .keda.scaleUp.stabilizationWindowSeconds }}
+          selectPolicy: {{ .keda.scaleUp.selectPolicy }}
+          policies:
+            - type: {{ .keda.scaleUp.policies.type }}
+              value: {{ .keda.scaleUp.policies.value }}
+              periodSeconds: {{ .keda.scaleUp.policies.periodSeconds }}
+
+        scaleDown:
+          stabilizationWindowSeconds: {{ .keda.scaleDown.stabilizationWindowSeconds }}
+          selectPolicy: {{ .keda.scaleDown.selectPolicy }}
+          policies:
+            - type: {{ .keda.scaleDown.policies.type }}
+              value: {{ .keda.scaleDown.policies.value }}
+              periodSeconds: {{ .keda.scaleDown.policies.periodSeconds }}
+
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ .keda.cpuUtilization | quote }}
+
+    - type: aws-sqs-queue
+      authenticationRef:
+        name: {{ .keda.name }}-sqs-auth
+      metadata:
+        queueURL: {{ .aws.sqs_url | quote }}
+        awsRegion: {{ .aws.region | quote }}
+        queueLength: {{ .keda.queueLength | quote }}
+
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ .keda.name }}-sqs-auth
+  namespace: {{ $.Release.Namespace }}
+spec:
+  podIdentity:
+    provider: aws
+    identityOwner: keda
+{{- end }}
+{{- end }}
+{{- end }}
