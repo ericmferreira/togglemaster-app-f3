@@ -1,0 +1,89 @@
+
+{{- range .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  {{- if not (or (dig "hpa" "enabled" false .) (dig "keda" "enabled" false .)) }}
+  replicas: {{ .replicas.count | default 1 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app: {{ .name }}-app
+  template:
+    metadata:
+      labels:
+        app: {{ .name }}-app
+    spec:
+      {{- with .serviceAccount }}
+      serviceAccountName: {{ .name }}
+      {{- end }}
+      containers:
+      - name: {{ .name }}-app
+        image: {{ .image | required "Service Image is required" | quote }}
+        imagePullPolicy: {{ $.Values.imagePullPolicy.policy | default "IfNotPresent" }}
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: {{ .securityContext.runAsUser }}
+          runAsGroup: {{ .securityContext.runAsGroup }}
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
+
+        ports:
+        - containerPort: {{ .ports.containerPort }}
+
+        envFrom:
+        - configMapRef:
+            name: {{ .name }}-config
+        {{- if .secretName }}
+        - secretRef:
+            name: {{ .secretName }}
+        {{- end }}
+
+        {{- with .env }}
+        env:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+
+        {{- if .probes }}
+        livenessProbe:
+          httpGet:
+            path: {{ .probes.livenessProbe.path | default "/health" }}
+            port: {{ .probes.livenessProbe.port }}
+          initialDelaySeconds: {{ .probes.livenessProbe.initialDelaySeconds | default 15 }}
+          periodSeconds: {{ .probes.livenessProbe.periodSeconds | default 10 }}
+          timeoutSeconds: {{ .probes.livenessProbe.timeoutSeconds | default 5 }}
+
+        readinessProbe:
+          httpGet:
+            path: {{ .probes.readinessProbe.path | default "/health" }}
+            port: {{ .probes.readinessProbe.port }}
+          initialDelaySeconds: {{ .probes.readinessProbe.initialDelaySeconds | default 10 }}
+          periodSeconds: {{ .probes.readinessProbe.periodSeconds | default 10 }}
+          timeoutSeconds: {{ .probes.readinessProbe.timeoutSeconds | default 5 }}
+
+        startupProbe:
+          httpGet:
+            path: {{ .probes.startupProbe.path | default "/health" }}
+            port: {{ .probes.startupProbe.port }}
+          periodSeconds: {{ .probes.startupProbe.periodSeconds | default 10 }}
+          timeoutSeconds: {{ .probes.startupProbe.timeoutSeconds | default 5 }}
+          failureThreshold: {{ .probes.startupProbe.failureThreshold | default 30 }}
+
+        resources:
+          requests:
+            cpu: {{ .probes.resources.requests.cpu | default "100m" }}
+            memory: {{ .probes.resources.requests.memory | default "128Mi" }}
+          limits:
+            cpu: {{ .probes.resources.limits.cpu | default "200m" }}
+            memory: {{ .probes.resources.limits.memory | default "256Mi" }}
+        {{- end }}
+{{- end }}

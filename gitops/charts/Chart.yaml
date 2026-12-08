@@ -1,0 +1,7 @@
+apiVersion: v2
+name: toggle-master
+version: 0.1.0
+description: ToggleMaster Helm Chart - Tech Challenge 3 - DevOps & Cloud Architecture 2026
+type: application
+appVersion: 1.0.0
+icon: "https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.svg"

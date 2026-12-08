@@ -1,0 +1,29 @@
+
+{{- range .Values.services }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .name }}-config
+  namespace: {{ $.Release.Namespace }}
+data:
+  PORT: {{ .ports.containerPort | quote }}
+
+  {{- if or (eq .name "flag-service") (eq .name "targeting-service") }}
+  AUTH_SERVICE_URL: {{ $.Values.microServices.auth_service_url | quote }}
+  {{- end }}
+
+  {{- if or (eq .name "analytics-service") (eq .name "evaluation-service") }}
+  AWS_REGION: {{ .aws.region | quote }}
+  AWS_SQS_URL: {{ .aws.sqs_url | quote }}
+  {{- end }}
+
+  {{- if eq .name "analytics-service" }}
+  AWS_DYNAMODB_TABLE: {{ .aws.dynamodb_table | quote }}
+  {{- end }}
+
+  {{- if eq .name "evaluation-service" }}
+  FLAG_SERVICE_URL: {{ $.Values.microServices.flag_service_url | quote }}
+  TARGETING_SERVICE_URL: {{ $.Values.microServices.targeting_service_url | quote }}
+  {{- end }}
+{{- end }}

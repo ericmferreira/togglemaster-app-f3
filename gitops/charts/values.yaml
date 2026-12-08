@@ -1,0 +1,359 @@
+
+imagePullPolicy:
+  policy: IfNotPresent
+
+microServices:
+  auth_service_url: "http://auth-service-app:8001"
+  analytics_service_url: "http://analytics-service-app:8005"
+  evaluation_service_url: "http://evaluation-service-app:8004"
+  flag_service_url: "http://flag-service-app:8002"
+  targeting_service_url: "http://targeting-service-app:8003"
+
+services:
+  # ==================================================
+  # AUTH SERVICE
+  # ==================================================
+  - name: auth-service
+    image: "busybox:1.34.0"
+
+    securityContext:
+      runAsUser: 65532
+      runAsGroup: 65532
+
+    secretName: auth-service-secret
+
+    replicas:
+      count: 2
+
+    ports:
+      containerPort: 8001
+      type: ClusterIP
+
+    probes:
+      startupProbe:
+        path: /health
+        port: 8001
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+      livenessProbe:
+        path: /health
+        port: 8001
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+      readinessProbe:
+        path: /health
+        port: 8001
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        timeoutSeconds: 5
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuUtilization: 70
+      scaleUp:
+        stabilizationWindowSeconds: 0
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 2
+          periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 1
+          periodSeconds: 60
+
+  # ==================================================
+  # ANALYTICS SERVICE
+  # ==================================================
+  - name: analytics-service
+    image: "busybox:1.34.0"
+
+    securityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+
+    serviceAccount:
+      create: true
+      name: analytics-service
+
+    replicas:
+      count: 2
+
+    aws:
+      region: "us-east-2"
+      sqs_url: "https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue"
+      dynamodb_table: "ToggleMasterAnalytics"
+
+    ports:
+      containerPort: 8005
+      type: ClusterIP
+
+    probes:
+      startupProbe:
+        path: /health
+        port: 8005
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+      livenessProbe:
+        path: /health
+        port: 8005
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+      readinessProbe:
+        path: /health
+        port: 8005
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        timeoutSeconds: 5
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+    keda:
+      name: analytics-service
+      enabled: true
+      minReplicas: 0
+      maxReplicas: 10
+      cpuUtilization: 50
+      scaleDownDelaySeconds: 300
+      queueLength: 25
+      scaleUp:
+        stabilizationWindowSeconds: 0
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 4
+          periodSeconds: 30
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 1
+          periodSeconds: 60
+
+  # ==================================================
+  # EVALUATION SERVICE
+  # ==================================================
+  - name: evaluation-service
+    image: "busybox:1.34.0"
+
+    securityContext:
+      runAsUser: 65532
+      runAsGroup: 65532
+
+    serviceAccount:
+      create: true
+      name: evaluation-service
+
+    secretName: evaluation-service-secret
+
+    replicas:
+      count: 2
+
+    aws:
+      region: "us-east-2"
+      sqs_url: "https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue"
+
+    ports:
+      containerPort: 8004
+      type: ClusterIP
+
+    probes:
+      startupProbe:
+        path: /health
+        port: 8004
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+      livenessProbe:
+        path: /health
+        port: 8004
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+      readinessProbe:
+        path: /health
+        port: 8004
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        timeoutSeconds: 5
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuUtilization: 70
+      scaleUp:
+        stabilizationWindowSeconds: 0
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 2
+          periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 1
+          periodSeconds: 60
+
+  # ==================================================
+  # FLAG SERVICE
+  # ==================================================
+  - name: flag-service
+    image: "busybox:1.34.0"
+
+    securityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+
+    secretName: flag-service-secret
+
+    replicas:
+      count: 2
+
+    ports:
+      containerPort: 8002
+      type: ClusterIP
+
+    probes:
+      startupProbe:
+        path: /health
+        port: 8002
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+      livenessProbe:
+        path: /health
+        port: 8002
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+      readinessProbe:
+        path: /health
+        port: 8002
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        timeoutSeconds: 5
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuUtilization: 70
+      scaleUp:
+        stabilizationWindowSeconds: 0
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 2
+          periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 1
+          periodSeconds: 60
+
+  # ==================================================
+  # TARGETING SERVICE
+  # ==================================================
+  - name: targeting-service
+    image: "busybox:1.34.0"
+
+    securityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+
+    secretName: targeting-service-secret
+
+    replicas:
+      count: 2
+
+    ports:
+      containerPort: 8003
+      type: ClusterIP
+
+    probes:
+      startupProbe:
+        path: /health
+        port: 8003
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+      livenessProbe:
+        path: /health
+        port: 8003
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+      readinessProbe:
+        path: /health
+        port: 8003
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        timeoutSeconds: 5
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 5
+      cpuUtilization: 70
+      scaleUp:
+        stabilizationWindowSeconds: 0
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 2
+          periodSeconds: 60
+      scaleDown:
+        stabilizationWindowSeconds: 300
+        selectPolicy: Max
+        policies:
+          type: Pods
+          value: 1
+          periodSeconds: 60
