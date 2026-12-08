@@ -47,7 +47,7 @@ services:
   # AUTH SERVICE
   # ==================================================
   - name: auth-service
-    image: "busybox:1.34.0"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-auth-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
 
     securityContext:
       runAsUser: 65532
@@ -113,7 +113,7 @@ services:
   # ANALYTICS SERVICE
   # ==================================================
   - name: analytics-service
-    image: "busybox:1.34.0"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-analytics-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
 
     securityContext:
       runAsUser: 10001
@@ -189,7 +189,7 @@ services:
   # EVALUATION SERVICE
   # ==================================================
   - name: evaluation-service
-    image: "busybox:1.34.0"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-evaluation-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
 
     securityContext:
       runAsUser: 65532
@@ -263,7 +263,7 @@ services:
   # FLAG SERVICE
   # ==================================================
   - name: flag-service
-    image: "busybox:1.34.0"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-flag-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
 
     securityContext:
       runAsUser: 10001
@@ -329,7 +329,7 @@ services:
   # TARGETING SERVICE
   # ==================================================
   - name: targeting-service
-    image: "busybox:1.34.0"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-targeting-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
 
     securityContext:
       runAsUser: 10001
