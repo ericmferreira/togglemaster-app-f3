@@ -18,7 +18,7 @@ Os números abaixo foram recalculados a partir dos relatórios JSON completos di
 | Analytics (original) | V4 | 230 → 47 | 6 → 0 | 236 → 47 | 80,08% | 345,98 → 212,02 |
 | Analytics (baseline reconstruída) | V4 | 61 → 47 | 0 → 0 | 61 → 47 | 22,95% | 246,41 → 212,02 |
 | Auth | V2 | 42 → 1 | 1 → 0 | 43 → 1 | 97,67% | 17,52 → 12,86 |
-| Evaluation | V1 | 28 → 0 | 1 → 0 | 29 → 0 | 100,00% | 21,83 → 17,65 |
+| Evaluation | V2 | 28 → 0 | 1 → 0 | 29 → 0 | 100,00% | 21,83 → 17,65 |
 | Flag | V1 | 140 → 47 | 6 → 0 | 146 → 47 | 67,81% | 197,94 → 154,03 |
 | Targeting | V1 | 144 → 47 | 6 → 0 | 150 → 47 | 68,67% | 201,12 → 154,03 |
 
@@ -45,6 +45,35 @@ Foi adotada exceção temporária específica ao módulo e à CVE. A justificati
 ### Evaluation — Go, porta 8004
 
 O padrão do Auth foi reaproveitado, sem atualizar bibliotecas externas desnecessariamente. O builder preserva o patch existente que substitui o import não utilizado `context` por `os` em `evaluator.go`, necessário às chamadas `os.Getenv`. A correção ocorre somente no ambiente de compilação. O runtime utiliza Distroless Debian 13 e UID/GID 65532. A V1 registra Go 1.27.4 e mantém AWS SDK Go v1.51.10, go-redis/v8 v8.11.5 e godotenv v1.5.1. O resultado foi zero HIGH/CRITICAL no relatório e exit code zero informado, sem necessidade de exceção. A ausência desses achados não valida o comportamento do SDK ou a comunicação Redis/SQS.
+
+#### V2 — Remediação das dependências transitivas de build e teste
+
+Após o push de documentação (`ceca02e`), a CI apresentou uma falha de build no Evaluation: o Dockerfile versionado utilizava Python e tentava copiar `requirements.txt` e `app.py`. A restauração do Dockerfile Go resolveu o build conforme confirmação do responsável. A falha de SCA persistiu, independentemente do scan da imagem final.
+
+O Trivy filesystem (`trivy fs evaluation-service`) identificou nove ocorrências HIGH no módulo `golang.org/x/net v0.21.0`; o mesmo resultado foi reproduzido localmente. O comando `go mod why -m golang.org/x/net` demonstrou a cadeia `evaluation-service → github.com/go-redis/redis/v8 → github.com/go-redis/redis/v8.test → github.com/onsi/gomega → github.com/onsi/gomega/matchers → golang.org/x/net/html/charset`. O `go version -m /app/server` não listou `x/net` no binário V1. O módulo permanecia no manifesto mesmo após `go mod tidy`, por fazer parte do grafo de dependências de testes. A ausência no binário não torna o risco no ambiente de desenvolvimento inexistente.
+
+Para evitar exceções para vulnerabilidades corrigíveis e preservar os arquivos originais, foi incluída a atualização exclusivamente no builder:
+
+```dockerfile
+RUN go mod tidy && \
+    go get golang.org/x/net@v0.62.0 && \
+    go mod tidy && \
+    go mod download && \
+    go mod verify
+```
+
+A versão 0.62.0 corresponde à maior versão corretiva indicada no relatório SCA fornecido. A resolução pode atualizar outros módulos transitivos; não se presume que o grafo inteiro permaneça idêntico. Nenhum `go.mod`, `go.sum` ou arquivo Go original precisa ser alterado no repositório.
+
+| Validação | V1 | V2 |
+|---|---|---|
+| SCA do manifesto original | 9 HIGH | 9 HIGH (manifesto preservado) |
+| SCA dos manifests tratados | 9 HIGH esperados pelo módulo presente | 0 HIGH/CRITICAL; exit 0 |
+| Scan da imagem final | 0 HIGH/CRITICAL | 0 HIGH/CRITICAL; exit 0 informado |
+| Tamanho da imagem | 17.651.200 bytes | 17.651.200 bytes |
+
+O SCA V2 foi realizado copiando `go.mod` e `go.sum` de um container criado a partir do estágio `builder` para `%TEMP%/evaluation-sca-v2`, e executando `trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1` nesse diretório. A imagem completa foi construída separadamente. O JSON V2 confirma Debian 13.8 (6 pacotes), binário Go 1.27.4, os mesmos seis módulos externos incorporados ao executável, UID/GID 65532:65532, porta 8004 e zero achados no filtro HIGH/CRITICAL. Não há necessidade de whitelist no Evaluation.
+
+O diretório temporário e a imagem intermediária do builder podem ser removidos após a coleta das evidências. O build completo recria o estágio quando necessário, e o runtime recebe apenas `/app/server`. A prova de conceito não altera a arquitetura do microserviço e não comprova homologação funcional com Redis, SQS e os demais serviços. A adaptação do SCA na CI permanece pendente: analisar os manifests originais para auditoria e os tratados para o gate, garantir que correspondam ao mesmo build de produção e que falhas bloqueiem a publicação. A política deve considerar também as dependências de teste e as exceções específicas do Auth, sem desabilitar o SCA globalmente.
 
 ### Flag e Targeting — Python, portas 8002 e 8003
 
@@ -119,8 +148,8 @@ O build prova que a imagem foi construída; a inspeção prova a configuração 
 - Analytics (original): `auth-service-trivy.json` → `analytics-service-sanitized-v4.json`.
 - Analytics (baseline reconstruída): `analytics-service-baseline.json` → `analytics-service-sanitized-v4.json`.
 - Auth: `auth-service-trivy(1).json` → `auth-service-sanitized-v2.json`.
-- Evaluation: `evaluation-service-baseline.json` → `evaluation-service-sanitized-v1.json`.
+- Evaluation: `evaluation-service-baseline.json` → `evaluation-service-sanitized-v1.json` → `evaluation-service-sanitized-v2.json`.
 - Flag: `flag-service-baseline.json` → `flag-service-sanitized-v1.json`.
 - Targeting: `auth-service-trivy(3).json` → `targeting-service-sanitized-v1.json`.
 
-Os relatórios intermediários `analytics-service-sanitized-v1.json` a `v3.json` e `auth-service-trivy(2).json` também fundamentam a evolução descrita. Não há JSON V5 nem execução CI pós-sanitização anexada.
+Os relatórios intermediários `analytics-service-sanitized-v1.json` a `v3.json` e `auth-service-trivy(2).json` também fundamentam a evolução descrita. Não há JSON do Analytics V5. A execução CI pós-sanitização apresentou falhas, incluindo o SCA do Evaluation; os logs desse job foram fornecidos.

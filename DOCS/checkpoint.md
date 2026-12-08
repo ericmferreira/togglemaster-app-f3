@@ -1,19 +1,53 @@
 # Checkpoint — ToggleMaster App Fase 3
 
-**Última atualização:** 03/12/2026 — CI encerrada funcionalmente; IaC em andamento  
+**Última atualização:** 04/12/2026 — revisão local das imagens e SCA do Evaluation  
 **Repositório:** `togglemaster-app-f3`  
-**Etapa atual:** CI funcional validada em laboratório; IaC runtime com quatro módulos declarados  
-**Próxima implementação:** SQS no IaC. As melhorias de CI registradas abaixo não bloqueiam a retomada do IaC.
+**Ponto de retomada:** adequar o job SCA de Go em `service-pipeline.yaml`, após registrar a V2 do Evaluation; confirmar os demais gates e a CI integrada.
+
+## Atualização prioritária — 04/12/2026
+
+Esta seção prevalece sobre estados e pendências do registro histórico de 03/12 abaixo.
+
+| Serviço | Candidato | Evidência atual | Próxima validação |
+|---|---|---|---|
+| Analytics | V5 | Correção de usuário confirmada; V4 gate 0 com 47 supressões | Scan V5, imports e gate |
+| Auth | V2 | JSON: 1 HIGH sem fix; gate 0 informado | CI e PostgreSQL real |
+| Evaluation | V2 | SCA dos manifests tratados e scan de imagem: 0 HIGH/CRITICAL; exit code 0 | Adequar SCA na CI; Redis/SQS reais |
+| Flag | V1 | JSON: 47 HIGH OS; imports OK; UID/GID confirmado | Confirmar gate com exceções, CI e banco |
+| Targeting | V1 | JSON: 47 HIGH OS; UID/GID nos metadados | Confirmar imports e gate com exceções, CI e banco |
+
+- [x] Baselines e candidatos de todos os cinco serviços analisados.
+- [x] Padrão non-root numérico nos candidatos Go e Python; Analytics V5 corrigido conforme confirmação do responsável.
+- [x] Comparação dos três relatórios Python confirma as mesmas 47 ocorrências residuais.
+- [x] Decisões de remediação e preservação do código original registradas em [container-hardening.md](container-hardening.md).
+- [ ] Confirmar arquivos finais e commits da sessão; não incluir JSONs e backups locais.
+- [ ] Confirmar gate Analytics V5 e gates Flag/Targeting; não inferir aprovação de todos a partir de expectativa.
+- [ ] Conferir o gate por serviço em `service-pipeline.yaml`, mantendo SARIF/SBOM anteriores ao bloqueio e sem exceções no SCA por padrão.
+- [ ] Reexecutar CI, revisar falhas Go fora do builder, SCA, lint, Horusec e dependências entre jobs. A política definitiva de publicação ainda não está validada.
+- [ ] Homologar serviços com dependências reais, após provisionamento controlado; conferir probes, Secrets Manager/ESO, Pod Identity, ALB HTTPS, GitOps e KEDA.
+
+### Retomada da CI e Evaluation V2 — 04/12/2026
+
+- [x] Push de documentação confirmado: `ceca02e` na main. Execução #19: falhas generalizadas em Lint/SAST; Evaluation também reprovou SCA e build.
+- [x] Corrigido Dockerfile Python indevidamente presente em `evaluation-service`; build Go voltou a funcionar conforme relato.
+- [x] Reproduzido SCA original: nove HIGH em `x/net v0.21.0`. Confirmada cadeia de testes Redis/Gomega com `go mod why`; módulo ausente do binário V1.
+- [x] Atualização `go get golang.org/x/net@v0.62.0` dentro do builder, sem alterar manifests originais.
+- [x] SCA dos manifests V2 extraídos para diretório temporário: exit 0. Build completo e scan da imagem V2: exit 0 informado; JSON confirma zero HIGH/CRITICAL.
+- [ ] Registrar commit V2 (`fix(evaluation): remediate transitive build dependencies`); execução do commit/push não confirmada.
+- [ ] Adequar SCA no workflow reutilizável: preservar auditoria original e gate dos manifests tratados, com identidade do build e bloqueio efetivo antes de publicar. Verificar Auth separadamente; não reaproveitar exceções indiscriminadamente.
+- [ ] Depois, tratar Lint/Test e Horusec, e homologar com dependências reais.
+
+O diretório `%TEMP%/evaluation-sca-v2` e a imagem `togglemaster/evaluation-service:builder-v2` são descartáveis; não são dependências da imagem final. Manter o relatório V2 como evidência local, fora do Git. A aprovação local não implica aprovação do SCA atual na CI.
+
+O runtime IaC foi provisionado e destruído em sessão anterior conforme registro do projeto; persistent e bootstrap permaneceram. Consultar o checkpoint IaC para confirmação de inventário e nova execução, sem provisionar antecipadamente. Não confundir o teste ECR anterior com publicação das imagens sanitizadas atuais.
+
+## Registro histórico — 03/12/2026
 
 ## Objetivo deste documento
 
 Registrar a evolução da implementação, as decisões tomadas, as validações realizadas e as pendências, permitindo retomar o projeto sem depender do histórico de conversas ou repetir etapas concluídas.
 
-## Atualização prioritária — encerramento funcional da CI
-
-O job independente `sca` (Trivy filesystem) foi incorporado, com relatório e gate HIGH/CRITICAL. A arquitetura passou a quatro jobs por serviço mais Gitleaks global (21 jobs previstos). O histórico abaixo descreve os checkpoints anteriores; as pendências de enforcement entre jobs, tags imutáveis, hardening, Dependency Graph e CD continuam registradas, mas não devem ser reabertas automaticamente antes de avançar no IaC. A migração IaC foi concluída. A consulta `aws dynamodb list-tables --region us-east-2` retornou lista vazia; não há tabela da Fase 2 para importar.
-
-## 1. Estado da implementação (histórico da CI)
+## 1. Estado da implementação
 
 ### Implementado e validado
 
@@ -241,7 +275,7 @@ A interface observada nesta sessão utiliza o nome `Security and quality`. A pub
 8. [ ] Retomar infraestrutura runtime (EKS, bancos, cache, mensageria e demais recursos), evitando provisionamento antecipado desnecessário.
 9. [ ] Integrar CD via GitOps/Argo CD e versionamento das imagens; configurar proteção da main/status checks e validar ponta a ponta.
 
-Atualização: IaC migrado e validado; DynamoDB não está provisionado e pertence ao runtime. Os itens acima representam o plano histórico de retomada, não uma ordem obrigatória de execução atual.
+Não assumir que a camada persistent inclui DynamoDB apenas porque o usuário informou mantê-lo ativo; sua declaração/provisionamento não foi verificado nos arquivos persistent discutidos. Não assumir que o IaC runtime já está migrado.
 
 ## 8. Histórico de checkpoints
 
@@ -260,8 +294,3 @@ Atualização: IaC migrado e validado; DynamoDB não está provisionado e perten
 ## 9. Manutenção deste documento
 
 Ao encerrar cada sessão, atualizar os itens concluídos, registrar novos problemas e decisões e indicar o próximo ponto de retomada. Marcar como validado somente o que tiver evidência de execução. Não confundir falhas por achados de segurança com falhas operacionais das ferramentas. O checkpoint registra o progresso da implementação, não substitui a documentação oficial do repositório.
-
-
-## 10. Retomada atual
-
-Continuar no repositório `togglemaster-iac-f3`, a partir do módulo SQS. Network, IAM, EKS e DynamoDB estão declarados; baseline esperado 49 adições, sem alterações ou exclusões. Não executar apply até autorização explícita. O checkpoint integrado fica em `docs/checkpoint.md` no IaC.

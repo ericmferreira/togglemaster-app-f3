@@ -1,0 +1,16 @@
+{{ range .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}-app
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector:
+    app: {{ .name }}-app
+  ports:
+    - protocol: TCP
+      port: {{ .ports.containerPort }}
+      targetPort: {{ .ports.containerPort }}
+  type: {{ .ports.type | default "ClusterIP" }}
+{{ end }}

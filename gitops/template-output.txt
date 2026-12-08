@@ -1,0 +1,658 @@
+---
+# Source: toggle-master/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-service-config
+data:
+  PORT: "8001"
+
+---
+# Source: toggle-master/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: analytics-service-config
+data:
+  PORT: "8005"
+  AUTH_SERVICE_URL: "http://auth-service-app:8001"
+  AWS_REGION: "us-east-2"
+  AWS_SQS_URL: "https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue"
+  AWS_DYNAMODB_TABLE: "ToggleMasterAnalytics"
+
+---
+# Source: toggle-master/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: evaluation-service-config
+data:
+  PORT: "8004"
+  AUTH_SERVICE_URL: "http://auth-service-app:8001"
+  AWS_REGION: "us-east-2"
+  AWS_SQS_URL: "https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue"
+  REDIS_URL: "redis://redis-master:6379"
+  FLAG_SERVICE_URL: "http://flag-service-app:8002"
+  TARGETING_SERVICE_URL: "http://targeting-service-app:8003"
+
+---
+# Source: toggle-master/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flag-service-config
+data:
+  PORT: "8002"
+  AUTH_SERVICE_URL: "http://auth-service-app:8001"
+
+---
+# Source: toggle-master/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: targeting-service-config
+data:
+  PORT: "8003"
+  AUTH_SERVICE_URL: "http://auth-service-app:8001"
+---
+# Source: toggle-master/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service-app
+  namespace: default
+spec:
+  selector:
+    app: auth-service-app
+  ports:
+    - protocol: TCP
+      port: 8001
+      targetPort: 8001
+  type: ClusterIP
+
+
+---
+# Source: toggle-master/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service-app
+  namespace: default
+spec:
+  selector:
+    app: analytics-service-app
+  ports:
+    - protocol: TCP
+      port: 8005
+      targetPort: 8005
+  type: ClusterIP
+
+
+---
+# Source: toggle-master/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: evaluation-service-app
+  namespace: default
+spec:
+  selector:
+    app: evaluation-service-app
+  ports:
+    - protocol: TCP
+      port: 8004
+      targetPort: 8004
+  type: ClusterIP
+
+
+---
+# Source: toggle-master/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: flag-service-app
+  namespace: default
+spec:
+  selector:
+    app: flag-service-app
+  ports:
+    - protocol: TCP
+      port: 8002
+      targetPort: 8002
+  type: ClusterIP
+
+
+---
+# Source: toggle-master/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: targeting-service-app
+  namespace: default
+spec:
+  selector:
+    app: targeting-service-app
+  ports:
+    - protocol: TCP
+      port: 8003
+      targetPort: 8003
+  type: ClusterIP
+
+---
+# Source: toggle-master/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auth-service-app
+  template:
+    metadata:
+      labels:
+        app: auth-service-app
+    spec:
+      containers:
+      - name: auth-service-app
+        image: busybox:1.34.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8001
+        envFrom:
+        - configMapRef:
+            name: auth-service-config
+        
+        
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        
+
+
+---
+# Source: toggle-master/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: analytics-service-app
+  template:
+    metadata:
+      labels:
+        app: analytics-service-app
+    spec:
+      containers:
+      - name: analytics-service-app
+        image: busybox:1.34.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8005
+        envFrom:
+        - configMapRef:
+            name: analytics-service-config
+        
+        
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8005
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8005
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8005
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        
+
+
+---
+# Source: toggle-master/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evaluation-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: evaluation-service-app
+  template:
+    metadata:
+      labels:
+        app: evaluation-service-app
+    spec:
+      containers:
+      - name: evaluation-service-app
+        image: busybox:1.34.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8004
+        envFrom:
+        - configMapRef:
+            name: evaluation-service-config
+        
+        
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8004
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8004
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8004
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        
+
+
+---
+# Source: toggle-master/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flag-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: flag-service-app
+  template:
+    metadata:
+      labels:
+        app: flag-service-app
+    spec:
+      containers:
+      - name: flag-service-app
+        image: busybox:1.34.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8002
+        envFrom:
+        - configMapRef:
+            name: flag-service-config
+        
+        
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8002
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8002
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8002
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        
+
+
+---
+# Source: toggle-master/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: targeting-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: targeting-service-app
+  template:
+    metadata:
+      labels:
+        app: targeting-service-app
+    spec:
+      containers:
+      - name: targeting-service-app
+        image: busybox:1.34.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8003
+        envFrom:
+        - configMapRef:
+            name: targeting-service-config
+        
+        
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8003
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8003
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8003
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        
+        
+---
+# Source: toggle-master/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: auth-service-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: auth-service
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60     
+
+
+
+
+
+
+---
+# Source: toggle-master/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: evaluation-service-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: evaluation-service
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60     
+
+
+
+
+---
+# Source: toggle-master/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: flag-service-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: flag-service
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60     
+
+
+
+
+---
+# Source: toggle-master/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: targeting-service-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: targeting-service
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60     
+
+
+---
+# Source: toggle-master/templates/keda.yaml
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: analytics-service-scaledobject
+  namespace: default
+  # annotations:
+  #   scaledobject.keda.sh/transfer-hpa-ownership: "true"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: analytics-service
+
+  minReplicaCount: 0
+  maxReplicaCount: 10
+
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: analytics-service-hpa
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          selectPolicy: Max
+          policies:
+            - type: Pods
+              value: 4
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          selectPolicy: Max
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: 50
+
+    - type: aws-sqs-queue
+      authenticationRef:
+        name: analytics-service-sqs-auth
+      metadata:
+        queueURL: https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue
+        awsRegion: us-east-2
+        queueLength: 25
+
+
+
+
+
+
+
+
+---
+# Source: toggle-master/templates/keda.yaml
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: analytics-service-sqs-auth
+  namespace: default
+spec:
+  podIdentity:
+    provider: aws
+    identityOwner: keda

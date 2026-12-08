@@ -9,6 +9,39 @@ microServices:
   flag_service_url: "http://flag-service-app:8002"
   targeting_service_url: "http://targeting-service-app:8003"
 
+
+externalSecrets:
+  enabled: true
+  refreshInterval: "1m"
+  secretStoreName: togglemaster-secret-store
+
+  database:
+    port: 5432
+    auth:
+      secretName: "togglemaster/database/auth"
+      host: ""
+    flag:
+      secretName: "togglemaster/database/flag"
+      host: ""
+    targeting:
+      secretName: "togglemaster/database/targeting"
+      host: ""
+
+  redis:
+    secretName: "togglemaster/cache/redis"
+    host: ""
+    port: 6379
+
+  application:
+    auth:
+      secretName: "togglemaster/application/auth"
+      property: "master_key"
+    evaluation:
+      secretName: "togglemaster/application/evaluation"
+      property: "service_api_key"
+
+
+
 services:
   # ==================================================
   # AUTH SERVICE

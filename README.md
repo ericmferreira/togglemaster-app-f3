@@ -2,7 +2,7 @@
 
 Repositório da aplicação ToggleMaster, utilizado na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture.
 
-**Estado da implementação:** 04/12/2026 — revisão local das cinco imagens realizada; validação final do Analytics V5, CI integrada e homologação funcional pendentes.
+**Estado da implementação:** 04/12/2026 — sanitização local e prova de conceito SCA do Evaluation V2 concluídas; adequação do SCA na CI, demais gates e homologação funcional pendentes.
 
 ## 1. Objetivo e escopo
 
@@ -174,6 +174,8 @@ O upload do CycloneDX como artefato não equivale à submissão de dependências
 
 Foi acrescentado um job independente `sca` para analisar as dependências no código-fonte de cada serviço. O relatório de segurança é gerado antes do gate HIGH/CRITICAL, inclusive para achados sem correção disponível. A validação funcional da CI foi encerrada em laboratório, não significando aprovação global da aplicação. O workflow final não foi anexado para uma auditoria linha a linha.
 
+**Atualização de 04/12/2026 — Evaluation V2:** a CI detectou nove HIGH em `golang.org/x/net v0.21.0` no manifesto original, embora a imagem V1 não apresentasse achados HIGH/CRITICAL. O módulo é requerido pela cadeia de testes do Redis/Gomega e não consta no binário. Atualizamos `x/net` para v0.62.0 exclusivamente no builder. O SCA dos manifests tratados e o scan da imagem V2 passaram localmente sem exceções. O job SCA atual ainda analisa o manifesto original e permanece reprovado. A proposta, ainda não implementada, é preservar o relatório original para auditoria, aplicar o gate ao grafo tratado do mesmo build e assegurar o bloqueio de publicação. Consulte [container-hardening.md](docs/container-hardening.md).
+
 ## 5. Política de qualidade e segurança
 
 | Verificação | Comportamento atual |
@@ -338,10 +340,10 @@ O IaC está em `togglemaster-iac-f3`. Bootstrap S3 e camada persistent (ECR/OIDC
 | Analytics (original) | V4 | 230 → 47 | 6 → 0 | 236 → 47 | 80,08% | 345,98 → 212,02 |
 | Analytics (baseline reconstruída) | V4 | 61 → 47 | 0 → 0 | 61 → 47 | 22,95% | 246,41 → 212,02 |
 | Auth | V2 | 42 → 1 | 1 → 0 | 43 → 1 | 97,67% | 17,52 → 12,86 |
-| Evaluation | V1 | 28 → 0 | 1 → 0 | 29 → 0 | 100,00% | 21,83 → 17,65 |
+| Evaluation | V2 | 28 → 0 | 1 → 0 | 29 → 0 | 100,00% | 21,83 → 17,65 |
 | Flag | V1 | 140 → 47 | 6 → 0 | 146 → 47 | 67,81% | 197,94 → 154,03 |
 | Targeting | V1 | 144 → 47 | 6 → 0 | 150 → 47 | 68,67% | 201,12 → 154,03 |
 
-A V5 do Analytics padroniza UID/GID 10001:10001; seu novo scan ainda não está registrado. Auth V2 e Evaluation V1 tiveram gate local zero informado. Analytics V4 teve 47 supressões e gate zero informado. Flag e Targeting V1 possuem o mesmo conjunto residual de 47 ocorrências sem versão corretiva indicada; confirmar a aprovação final dos respectivos gates. Não há confirmação de CI integral verde nem de funcionamento ponta a ponta.
+A V5 do Analytics padroniza UID/GID 10001:10001; seu novo scan ainda não está registrado. Auth V2 e Evaluation V2 tiveram gate local zero informado. Analytics V4 teve 47 supressões e gate zero informado. Flag e Targeting V1 possuem o mesmo conjunto residual de 47 ocorrências sem versão corretiva indicada; confirmar a aprovação final dos respectivos gates. Não há confirmação de CI integral verde nem de funcionamento ponta a ponta.
 
 As decisões e evidências detalhadas estão em [docs/container-hardening.md](docs/container-hardening.md).

@@ -1,0 +1,7 @@
+# Original dependency backups
+**/ORIGINAL-requirements.txt
+
+# Local Trivy reports
+**/*-baseline.json
+**/*-sanitized-*.json
+**/*-service-v*.json
