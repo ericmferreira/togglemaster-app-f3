@@ -19,17 +19,17 @@ externalSecrets:
     port: 5432
     auth:
       secretName: "togglemaster/database/auth"
-      host: ""
+      host: "togglemaster-auth-db.cnckuq2wgw60.us-east-2.rds.amazonaws.com"
     flag:
       secretName: "togglemaster/database/flag"
-      host: ""
+      host: "togglemaster-flag-db.cnckuq2wgw60.us-east-2.rds.amazonaws.com"
     targeting:
       secretName: "togglemaster/database/targeting"
-      host: ""
+      host: "togglemaster-targeting-db.cnckuq2wgw60.us-east-2.rds.amazonaws.com"
 
   redis:
     secretName: "togglemaster/cache/redis"
-    host: ""
+    host: "master.togglemaster-redis.buky0c.use2.cache.amazonaws.com"
     port: 6379
 
   application:
