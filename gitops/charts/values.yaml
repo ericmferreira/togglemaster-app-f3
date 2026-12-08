@@ -42,6 +42,45 @@ externalSecrets:
 
 
 
+ingress:
+  enabled: true
+  className: alb
+
+  host: "togglemaster.ferr-ai.dev"
+  certificateArn: "arn:aws:acm:us-east-2:870737143013:certificate/d85c9cb8-134a-4f24-838f-10adf7870c7b"
+
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/healthcheck-port: traffic-port
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    alb.ingress.kubernetes.io/success-codes: "200"
+
+  rules:
+    - path: /auth
+      serviceName: auth-service-app
+      servicePort: 8001
+
+    - path: /flag
+      serviceName: flag-service-app
+      servicePort: 8002
+
+    - path: /targeting
+      serviceName: targeting-service-app
+      servicePort: 8003
+
+    - path: /evaluation
+      serviceName: evaluation-service-app
+      servicePort: 8004
+
+    - path: /analytics
+      serviceName: analytics-service-app
+      servicePort: 8005
+
+
+
 services:
   # ==================================================
   # AUTH SERVICE
