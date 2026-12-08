@@ -6,6 +6,10 @@ kind: Deployment
 metadata:
   name: {{ .name }}
   namespace: {{ $.Release.Namespace }}
+  {{- if eq .name "evaluation-service" }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  {{- end }}
 spec:
   {{- if not (or (dig "hpa" "enabled" false .) (dig "keda" "enabled" false .)) }}
   replicas: {{ .replicas.count | default 1 }}

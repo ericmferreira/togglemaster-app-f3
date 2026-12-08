@@ -1,0 +1,14 @@
+
+{{- range $service := list "auth" "flag" "targeting" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $service }}-db-init
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  init.sql: |
+    {{- required (printf "SQL file missing for %s" $service) ($.Files.Get (printf "files/sql/%s.sql" $service)) | nindent 4 }}
+{{- end }}

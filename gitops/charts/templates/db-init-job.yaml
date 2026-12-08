@@ -1,0 +1,51 @@
+
+{{- range $service := list "auth" "flag" "targeting" }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $service }}-db-init
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+
+      containers:
+        - name: postgres-client
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+
+          command: ["psql"]
+          args:
+            - "$(DATABASE_URL)"
+            - "-v"
+            - "ON_ERROR_STOP=1"
+            - "--single-transaction"
+            - "-f"
+            - "/sql/init.sql"
+
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $service }}-service-secret
+                  key: DATABASE_URL
+
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+              readOnly: true
+
+      volumes:
+        - name: sql
+          configMap:
+            name: {{ $service }}-db-init
+{{- end }}
