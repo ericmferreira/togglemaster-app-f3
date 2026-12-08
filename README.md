@@ -1,8 +1,27 @@
 # ToggleMaster — Fase 3
 
+## Checkpoint prioritário — 08/12/2026 (antes do Argo CD)
+
+Este registro prevalece sobre estados históricos anteriores. O runtime permanece destruído; não houve novo apply do runtime. O objetivo da próxima sessão é compreender e configurar o Argo CD, sem antecipar o provisionamento.
+
+| Componente | Evidência / estado |
+|---|---|
+| Bootstrap | 6 recursos do primeiro ciclo, não alterados nesta sessão |
+| Persistent | Apply confirmado: 2 added, 0 changed, 0 destroyed; 15 recursos esperados no total |
+| Runtime | Plan confirmado: 70 to add, 0 to change, 0 to destroy; não aplicado |
+| ECR | Cinco repositórios possuem a tag comum `ca23493e3c1e6e45fc96b27c4d7e5468a05cad64` |
+| CI | Publicação observada; aprovação integral dos gates e CI do IaC após alteração ainda não comprovadas |
+| Helm | Lint aprovado; templates de Secrets e Ingress renderizados; commit das imagens confirmado |
+| ACM | Certificado público não exportável solicitado em us-east-2 para `togglemaster.ferr-ai.dev`; validação DNS informada pelo responsável |
+| Argo CD | Ainda não configurado nem instalado |
+| Homologação | Nenhum deployment da aplicação no EKS nesta sessão |
+
+O commit de integração de Secrets e o push final do Ingress foram orientados, mas seus hashes/execução não foram apresentados. Conferir `git status`, `git log -5 --oneline` e CI em ambos os repositórios. O ARN ACM e a tag ECR não são credenciais.
+
+
 Repositório da aplicação ToggleMaster, utilizado na Fase 3 do Tech Challenge da Pós-Tech em DevOps & Cloud Architecture.
 
-**Estado da implementação:** 04/12/2026 — sanitização local e prova de conceito SCA do Evaluation V2 concluídas; adequação do SCA na CI, demais gates e homologação funcional pendentes.
+**Estado histórico da implementação:** 04/12/2026 — sanitização local e prova de conceito SCA do Evaluation V2 concluídas; adequação do SCA na CI, demais gates e homologação funcional pendentes.
 
 ## 1. Objetivo e escopo
 
@@ -347,3 +366,49 @@ O IaC está em `togglemaster-iac-f3`. Bootstrap S3 e camada persistent (ECR/OIDC
 A V5 do Analytics padroniza UID/GID 10001:10001; seu novo scan ainda não está registrado. Auth V2 e Evaluation V2 tiveram gate local zero informado. Analytics V4 teve 47 supressões e gate zero informado. Flag e Targeting V1 possuem o mesmo conjunto residual de 47 ocorrências sem versão corretiva indicada; confirmar a aprovação final dos respectivos gates. Não há confirmação de CI integral verde nem de funcionamento ponta a ponta.
 
 As decisões e evidências detalhadas estão em [docs/container-hardening.md](docs/container-hardening.md).
+
+
+## Preparação do Helm e integração AWS — 08/12/2026
+
+O chart unificado em `gitops/charts` descreve cinco Deployments, cinco Services ClusterIP, cinco ConfigMaps, duas ServiceAccounts (Analytics e Evaluation), quatro HPAs, um ScaledObject e um TriggerAuthentication do KEDA, um SecretStore, quatro ExternalSecrets e um Ingress: 29 recursos esperados quando habilitados. A contagem decorre dos templates discutidos, não de uma renderização integral atual arquivada.
+
+Os Deployments foram adaptados para os usuários numéricos das imagens (Go 65532:65532; Python 10001:10001), execução non-root, sem escalonamento de privilégios, capabilities removidas e seccomp RuntimeDefault. As probes HTTP `/health` independem de curl/wget. Réplicas não são fixadas quando HPA/KEDA controla o Deployment. Analytics utiliza SQS e KEDA, com min 0, max 10, alvo de 25 mensagens e cooldown de 300 s; HPA dos demais usa 2–5 réplicas e CPU 70%. Validar métricas, capacidade, identidade do operador e scale-to-zero no cluster.
+
+### Segredos e inicialização
+
+| Secret AWS | Propriedades esperadas | Secret Kubernetes / variáveis |
+|---|---|---|
+| togglemaster/database/auth + togglemaster/application/auth | username, password, dbname; master_key | auth-service-secret: DATABASE_URL, MASTER_KEY |
+| togglemaster/database/flag | username, password, dbname | flag-service-secret: DATABASE_URL |
+| togglemaster/database/targeting | username, password, dbname | targeting-service-secret: DATABASE_URL |
+| togglemaster/cache/redis + togglemaster/application/evaluation | auth_token; service_api_key | evaluation-service-secret: REDIS_URL, SERVICE_API_KEY |
+
+ESO usa SecretStore `togglemaster-secret-store`, região us-east-2 e identidade do operador, não credenciais estáticas. ExternalSecrets usam API v1, engine v2, Owner e refresh 1m. Helm preserva expressões do ESO; este monta URLs PostgreSQL com sslmode=require e Redis com rediss. Hosts estão vazios até novo apply; preencher antes da sincronização. Senhas alfanuméricas permitem composição direta; caracteres reservados exigiriam encoding. Analytics utiliza Pod Identity sem Secret próprio.
+
+A MASTER_KEY deve ser cadastrada manualmente antes do Auth iniciar. A SERVICE_API_KEY é emitida pelo Auth após inicialização do banco e cadastrada no Secrets Manager; não usar chave fictícia. Recriação do RDS invalida a chave anterior. Enquanto a chave não existir, Evaluation pode ficar pendente. Atualizações de Secrets injetados em env exigem reinício dos pods. Não registrar valores em Git, logs ou documentação.
+
+### Imagens e Ingress
+
+As cinco imagens usam o mesmo SHA ECR confirmado acima, com IfNotPresent e tags imutáveis. A publicação não prova todos os gates. Ingress `togglemaster-ingress` habilitado, classe alb, internet-facing, target-type ip, listener HTTPS 443, backend HTTP, healthcheck /health, porta traffic-port e sucesso 200. O certificado é referenciado por ARN no values; TLS termina no ALB. O host é `togglemaster.ferr-ai.dev`. O certificado e o CNAME de validação ACM permanecem fora do runtime; o CNAME da aplicação será atualizado manualmente no Cloudflare (DNS only) a cada novo ALB. Não há automação DNS prevista nesta etapa.
+
+| Prefixo público | Service | Porta |
+|---|---|---:|
+| /auth | auth-service-app | 8001 |
+| /flag | flag-service-app | 8002 |
+| /targeting | targeting-service-app | 8003 |
+| /evaluation | evaluation-service-app | 8004 |
+| /analytics | analytics-service-app | 8005 |
+
+As annotations transforms por Service removem o prefixo (ex. `/auth/health` → `/health`). A renderização com ARN definitivo foi confirmada em 08/12. O controller precisa suportar URL Rewrite; conferir versão, IAM, tags de subnets e IngressClass antes de aplicar. Analytics com zero pods não oferece health externo; demonstrar quando ativo, sem alterar minReplicas apenas para o teste. Não confundir health do ALB com saúde funcional da aplicação.
+
+### Ponto de retomada
+
+1. Conferir commits, push e CI dos dois repositórios, incluindo gates independentes e eventual atualização de imagens no GitOps; não afirmar CI/CD integral.
+2. Aprender Argo CD e criar manifesto Application em `gitops/argocd`; confirmar URL real do repo, branch main, path gitops/charts e namespace togglemaster. Decidir sync manual inicial e estratégia de atualização dos values antes de habilitar automação.
+3. Revisar versões/compatibilidade dos controllers (ESO v1, KEDA e Pod Identity, AWS LBC com rewrite, Metrics Server, Argo CD); revisar capacidade e IAM. Só então aprovar novo plan/apply runtime.
+4. Atualizar kubeconfig, conferir nodes e dependências; preencher hosts obtidos dos outputs Terraform, cadastrar MASTER_KEY, instalar controllers/CRDs antes da aplicação. Validar acesso real a PostgreSQL, Redis TLS, SQS e DynamoDB.
+5. Sincronizar de forma controlada; inicializar bancos conforme código original, iniciar Auth e gerar API Key válida, cadastrar no Secrets Manager e validar Evaluation. Evitar esperar saúde global antes de gerar chave necessária ao Evaluation.
+6. Obter DNS do ALB, atualizar CNAME no Cloudflare, testar TLS e rotas dos cinco serviços, chamadas funcionais, HPA/KEDA e GitOps. Antes de destruir, remover Ingress e recursos externos dos controllers enquanto cluster está ativo e aguardar limpeza do ALB.
+
+Não há garantia de funcionamento apenas por Helm lint/template. Os endpoints vazios, API Key dinâmica, instalação dos controllers e validação de integração são bloqueadores de deployment imediato.
+
