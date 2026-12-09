@@ -40,6 +40,7 @@ jobs:
           GITLEAKS_ENABLE_SUMMARY: true
 
   service-pipeline:
+    needs: gitleaks
     name: ✅ CI - ${{ matrix.service }}
 
     strategy:

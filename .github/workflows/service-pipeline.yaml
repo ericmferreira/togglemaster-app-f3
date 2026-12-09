@@ -230,6 +230,10 @@ jobs:
           skip-setup-trivy: true
 
   container-build:
+    needs:
+      - lint-and-test
+      - horusec
+      - sca
     name: 🐳 Container Build - ${{ inputs.service_name }}
     runs-on: ubuntu-latest
 
