@@ -143,8 +143,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: 🛡️ Publish Horusec Code Scanning Results
+      - name: 🔍 Validate Horusec SARIF Runs
         if: ${{ !cancelled() && hashFiles('horusec.sarif') != '' }}
+        id: horusec-sarif
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open("horusec.sarif", encoding="utf-8") as report:
+              sarif = json.load(report)
+
+          if sarif.get("version") != "2.1.0" or not isinstance(sarif.get("runs"), list):
+              raise SystemExit("Invalid Horusec SARIF structure")
+
+          runs = sarif["runs"]
+          if not runs:
+              print("SARIF has no runs; report retained as artifact.")
+              print("::notice::Skipping Code Scanning upload: empty SARIF runs.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"has_runs={str(bool(runs)).lower()}\n")
+          PY
+
+      - name: 🛡️ Publish Horusec Code Scanning Results
+        if: ${{ !cancelled() && steps.horusec-sarif.outputs.has_runs == 'true' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: horusec.sarif
