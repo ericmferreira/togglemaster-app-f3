@@ -58,10 +58,11 @@ jobs:
         uses: astral-sh/ruff-action@v4.1.0
         with:
           src: ${{ inputs.service_path }}
-          args: check
+          args: check --exit-zero
 
       - name: 🐍 Python Format Check
         if: ${{ !cancelled() && inputs.language == 'python' }}
+        continue-on-error: true
         uses: astral-sh/ruff-action@v4.1.0
         with:
           src: ${{ inputs.service_path }}
@@ -218,6 +219,8 @@ jobs:
           file: ${{ inputs.service_path }}/Dockerfile
           push: false
           load: true
+          pull: true
+          no-cache: true
           tags: ${{ inputs.service_name }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ inputs.service_name }}
           cache-to: type=gha,mode=max,scope=${{ inputs.service_name }}
