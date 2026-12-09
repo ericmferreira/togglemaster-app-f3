@@ -1,6 +1,17 @@
 # ToggleMaster — Fase 3
 
-## Checkpoint prioritário — 08/12/2026 (antes do Argo CD)
+## Checkpoint prioritário — 09/12/2026
+
+Este registro prevalece sobre os checkpoints históricos abaixo.
+
+- Argo CD instalado e aplicação acessível externamente via ALB/HTTPS, conforme validação informada pelo responsável. Homologação integral ainda pendente.
+- `update-gitops` implementado no workflow principal: aguarda Gitleaks e a matriz completa, atualiza `gitops/charts/values.yaml` em push na main. Permaneceu skipped por falhas de CI; commit automático e Auto Sync ainda não validados.
+- Build com `pull: true` e `no-cache: true`: cinco jobs de container aprovados na execução apresentada após o ajuste. O cache reutilizava a camada de atualização de pacotes Debian; não há garantia de que scans futuros terão o mesmo resultado.
+- Lint/formatação Python informativos (`--exit-zero` / `continue-on-error`); sintaxe bloqueante. Os três jobs Python passaram na execução seguinte.
+- Go: proposta de execução do lint, formatação, `go test` e `go vet` dentro do estágio `builder` dos Dockerfiles existentes; validação pendente. Os arquivos de origem não são modificados.
+- Horusec ainda falha nos cinco serviços; SCA do Evaluation ainda falha. Não há aprovação integral da CI. A publicação no ECR ainda pode ocorrer independentemente dos jobs de segurança; dependências bloqueantes permanecem pendentes para atendimento do desafio.
+
+## Checkpoint histórico — 08/12/2026 (antes do Argo CD)
 
 Este registro prevalece sobre estados históricos anteriores. O runtime permanece destruído; não houve novo apply do runtime. O objetivo da próxima sessão é compreender e configurar o Argo CD, sem antecipar o provisionamento.
 
@@ -27,7 +38,7 @@ Repositório da aplicação ToggleMaster, utilizado na Fase 3 do Tech Challenge 
 
 Implementar uma pipeline de CI/CD para os microserviços da aplicação, incorporando verificações de qualidade, segurança, construção e distribuição de imagens de containers e integração com GitOps.
 
-O código-fonte foi fornecido pelo desafio. O foco deste projeto é a implementação dos processos DevOps, preservando a aplicação original sempre que possível. A pipeline deve evidenciar problemas existentes, e não ocultá-los para obter uma execução bem-sucedida.
+O código-fonte foi fornecido pelo desafio. O foco deste projeto é a implementação dos processos DevOps, preservando integralmente os arquivos originais da aplicação. A pipeline deve evidenciar problemas existentes, e não ocultá-los para obter uma execução bem-sucedida.
 
 A aplicação e a infraestrutura como código (IaC) possuem ciclos de vida separados. A infraestrutura é gerenciada com Terraform; este repositório concentra o código dos serviços e seus workflows de CI.
 
@@ -70,7 +81,7 @@ A pipeline utiliza GitHub Actions e está organizada em dois workflows:
 
 A estratégia matricial evita a duplicação de workflows. A configuração `fail-fast: false` permite que os demais serviços continuem sendo avaliados quando uma execução falha.
 
-Cada serviço possui quatro jobs independentes: `lint-and-test`, `horusec`, `sca` e `container-build`. Somando o Gitleaks global, a execução completa possui 21 jobs previstos.
+Cada serviço possui quatro jobs independentes: `lint-and-test`, `horusec`, `sca` e `container-build`. Somando o Gitleaks global, são 21 jobs de CI; o job adicional `update-gitops` depende da aprovação da CI e executa somente em push na main.
 
 ```mermaid
 flowchart TD
@@ -99,7 +110,7 @@ O diagrama representa a ordem lógica das verificações. No workflow atual, o S
 
 ### 4.1. Qualidade de código — Lint and Test
 
-O job prepara o ambiente de execução conforme a linguagem declarada na matriz. Para Go, a versão é obtida do `go.mod` e o cache considera o `go.sum`. Para Python, utiliza-se a versão 3.12.
+Para Python utiliza-se a versão 3.12. Para Go, a adequação proposta reutiliza o estágio `builder` dos Dockerfiles (Go 1.27); sua validação na CI está pendente.
 
 | Verificação | Go | Python |
 |---|---|---|
@@ -110,6 +121,14 @@ O job prepara o ambiente de execução conforme a linguagem declarada na matriz.
 | Validação de sintaxe | Ferramentas Go | python -m compileall -q . |
 
 As etapas de validação utilizam condições com `!cancelled()` para permitir a execução das verificações seguintes mesmo após falhas anteriores. Isso não transforma os erros em sucesso. A validação de sintaxe Python não substitui testes unitários, e a cobertura dos testes Go ainda não foi estabelecida.
+
+### 4.1.1. Adequação dos critérios de qualidade e ambiente de validação — 09/12/2026
+
+O enunciado da Fase 3 (página 4, requisitos de CI e DevSecOps) exige lint/análise estática, compilação e testes unitários quando existentes, além de bloquear vulnerabilidades críticas. Não exige bloquear inconformidades de estilo. As falhas de qualidade encontradas no código Python seriam encaminhadas ao desenvolvimento em um cenário corporativo. Como o código fornecido não deve ser alterado no repositório, os apontamentos do Ruff e da formatação passaram a ser informativos. A validação de sintaxe continua bloqueante; os três serviços Python passaram no job de qualidade após o ajuste. Isso não significa que os achados foram corrigidos. O lint também pode identificar bugs e questões de segurança, portanto a flexibilização reduz seu poder de bloqueio; as análises dedicadas de segurança não foram alteradas.
+
+Nos serviços Go, os logs mostram que o Auth falha na leitura do go.mod original (declaração de pgx/v4/stdlib) e o Evaluation falha na resolução de dependências, além dos apontamentos de formatação. Os Dockerfiles já tratam incompatibilidades e dependências no estágio builder, utilizando Go 1.27. A proposta é reutilizar esse estágio na CI para evitar duplicar as adaptações ou modificar os arquivos originais. O lint e a listagem de formatação serão informativos, enquanto compilação, instalação da ferramenta, testes e go vet continuam bloqueantes. Não foram encontrados arquivos `_test.go` no ZIP: `go test` não demonstra cobertura funcional. A nova execução Go ainda precisa ser validada; a análise refere-se à cópia tratada no builder, não à conformidade do código original.
+
+O SAST, SCA, scan de containers e Gitleaks permanecem configurados. As falhas de Horusec e SCA do Evaluation ainda precisam ser analisadas; o bloqueio de publicação por falhas nos jobs independentes ainda precisa ser implementado. Nenhuma exceção adicional de segurança foi criada nesta etapa. A responsabilidade pela correção definitiva de código e dependências originais permanece com desenvolvimento.
 
 ### 4.2. Secret scanning — Gitleaks
 
@@ -200,7 +219,8 @@ Foi acrescentado um job independente `sca` para analisar as dependências no có
 | Verificação | Comportamento atual |
 |---|---|
 | Gitleaks | Secret scanning global; job independente |
-| Lint / formatação / testes | Falhas permanecem visíveis no job de qualidade |
+| Lint / formatação | Python informativo; Go informativo na proposta ainda não validada |
+| Sintaxe / testes / go vet | Bloqueantes; sem cobertura unitária demonstrada |
 | Horusec | Retorno de erro por vulnerabilidades conforme critérios do scanner |
 | Hadolint | Bloqueia severidade error; warnings são reportados |
 | Trivy UNKNOWN / LOW / MEDIUM | Reportar, sem bloquear pelo nível de severidade |
