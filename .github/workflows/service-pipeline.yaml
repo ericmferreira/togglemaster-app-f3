@@ -229,6 +229,8 @@ jobs:
           tags: ${{ inputs.service_name }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ inputs.service_name }}
           cache-to: type=gha,mode=max,scope=${{ inputs.service_name }}
+          pull: true
+          no-cache: true
 
       # FASE - VALIDATION
       - name: 🔍 Verify Docker Image
