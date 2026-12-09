@@ -29,6 +29,8 @@ spec:
         - /spec/replicas
 
   syncPolicy:
+    automated:
+      enabled: true
     syncOptions:
       - CreateNamespace=true
       - RespectIgnoreDifferences=true
