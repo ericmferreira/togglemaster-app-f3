@@ -53,3 +53,21 @@ A execução 130656232749 confirmou os cinco jobs de qualidade e os cinco builds
 A configuração versionada do Horusec desativa apenas Safety e Trivy dentro do orquestrador, uma vez que há jobs dedicados de Trivy Filesystem e Image. Isso reduz a cobertura redundante, mas não pressupõe equivalência integral entre bases de vulnerabilidades; os relatórios originais devem ser preservados como evidência. Bandit, GoSec, Semgrep e HorusecEngine permanecem habilitados. Não foram cadastradas exceções por hash nem exclusões de arquivos. O primeiro scan gera SARIF com os achados não informacionais, sem reprovar por achados; o segundo usa o filtro nativo LOW,MEDIUM,HIGH e mantém --return-error para bloquear CRITICAL, conforme página 4 do enunciado. Falhas de execução com código de saída não zero não são ignoradas. A ausência de SARIF reprova o job. A execução dupla evita perder os achados não críticos no relatório, ao custo de uma segunda análise.
 
 A mudança reduz o bloqueio por achados não críticos no SAST, mas não os declara seguros. O Trivy SCA e o container scan permanecem com suas configurações anteriores, assim como Gitleaks. O SCA de Evaluation e a dependência entre os jobs de segurança e publicação permanecem pendentes. A configuração SAST ainda precisa ser validada no GitHub Actions, inclusive com falha crítica controlada. Referência técnica: https://github.com/ZupIT/horusec/blob/v2.9.0-beta.3/cmd/app/start/start.go e https://github.com/ZupIT/horusec/blob/v2.9.0-beta.3/config/config.go.
+
+
+## Tratamento de falsos positivos do SAST — 09/12/2026
+
+Na execução associada ao arquivo logs_130693889920.zip, o gate CRITICAL registrou nove ocorrências: seis em arquivos originais e três no próprio SARIF produzido pela primeira análise. Analytics passou; Auth, Flag, Targeting e Evaluation permaneceram bloqueados. A segunda análise estava lendo o relatório gerado dentro do diretório do serviço. O workflow agora move esse artefato para a raiz do workspace antes do gate, preservando upload e publicação. Nenhum arquivo original é excluído da análise.
+
+Os seis hashes abaixo foram conferidos nos logs e nos arquivos originais de Fase3.zip. São classificados como falsos positivos, não como riscos aceitos:
+
+| Arquivo | Linha | Justificativa | Hash |
+|---|---:|---|---|
+| `targeting-service/README.md` | 28 | URL de exemplo com SEU_USUARIO e SUA_SENHA | `f74e62917e6dbdf5c169a63ddff3ee4a946c0420457373fb2af44b7ec87943f7` |
+| `auth-service/README-original.md` | 25 | URL de exemplo com SEU_USUARIO e SUA_SENHA | `e8e76e170923f809573bbf477711f03d1032d8f62c1d332b3ec5757d792dde80` |
+| `flag-service/README.md` | 28 | URL de exemplo com SEU_USUARIO e SUA_SENHA | `26b4618afb2472795d9772e9e3bdac636bbe5e6b3e0d1aa6cf3ab727f25bff56` |
+| `evaluation-service/README.md` | 53 | Placeholder SUA_CHAVE_DE_SERVICO | `8b552cf40c837905100a28bf7b4fa674f0dd8526d7bd94113acfb38b25b0a46d` |
+| `evaluation-service/evaluator.go` | 106 | Leitura de variável de ambiente via os.Getenv | `50cc9e5b4d5d0a5f1ff5dfb1c37bc32549f29ef75a85d9537bf07bb3a54292b8` |
+| `evaluation-service/evaluator.go` | 133 | Leitura de variável de ambiente via os.Getenv | `16858aab379c7d8681b2b61055ca6e01a9354618a3d590533ef474883ba89b4f` |
+
+A configuração compartilhada do Horusec classifica esses hashes como falsos positivos nas duas análises; eles podem deixar de aparecer no SARIF padrão, por isso os relatórios anteriores e esta tabela constituem a evidência da decisão. Nenhuma regra inteira foi desabilitada, nenhum novo risco foi aceito e o gate CRITICAL permanece ativo. Achados legítimos não críticos permanecem sujeitos à análise e encaminhamento ao desenvolvimento. A mudança atende ao requisito da página 4 do desafio sem modificar código ou dependências originais. A aprovação dos cinco jobs SAST ainda precisa ser validada em execução. SCA de Evaluation e dependências de segurança antes da publicação continuam pendentes.

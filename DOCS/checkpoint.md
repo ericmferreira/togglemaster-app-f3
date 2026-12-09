@@ -458,3 +458,8 @@ A consolidação anterior do workflow reintroduziu o bloqueio por lint/formataç
 ## Adequação do SAST — 09/12/2026
 
 Na execução 130656232749, os cinco jobs Lint & Test e os cinco Container Build passaram. O SAST foi ajustado para separar a análise de código das verificações redundantes de dependências: Safety e Trivy internos desabilitados, ferramentas SAST preservadas, relatório SARIF sem filtro de LOW/MEDIUM/HIGH e gate nativo CRITICAL. Não houve alteração no código, Dockerfiles, SCA ou build. A validação do SAST permanece pendente, assim como SCA de Evaluation, dependências de segurança antes da publicação e GitOps. A justificativa detalhada consta em DOCS/documentacao-fase3-sanitizacao.md.
+
+
+## Correção pontual do SAST — 09/12/2026
+
+O último gate CRITICAL aprovou Analytics e bloqueou os demais serviços por seis falsos positivos confirmados e três ocorrências no SARIF gerado pela própria CI. A revisão registra apenas os seis hashes originais e move o relatório para fora da pasta analisada antes do gate. Validação pendente; nenhuma mudança nos demais jobs. Evidências, hashes e justificativas em DOCS/documentacao-fase3-sanitizacao.md.
