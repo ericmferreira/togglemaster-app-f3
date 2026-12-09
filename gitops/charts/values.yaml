@@ -67,7 +67,7 @@ services:
   # AUTH SERVICE
   # ==================================================
   - name: auth-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-auth-service:4c55f993b390ea2b36da509dcb876cd8b62f4e95"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-auth-service:c622f305d452ad2ec9194a06d18b9f3712d6a087"
     securityContext:
       runAsUser: 65532
       runAsGroup: 65532
@@ -126,7 +126,7 @@ services:
   # ANALYTICS SERVICE
   # ==================================================
   - name: analytics-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-analytics-service:4c55f993b390ea2b36da509dcb876cd8b62f4e95"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-analytics-service:c622f305d452ad2ec9194a06d18b9f3712d6a087"
     securityContext:
       runAsUser: 10001
       runAsGroup: 10001
@@ -194,7 +194,7 @@ services:
   # EVALUATION SERVICE
   # ==================================================
   - name: evaluation-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-evaluation-service:4c55f993b390ea2b36da509dcb876cd8b62f4e95"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-evaluation-service:c622f305d452ad2ec9194a06d18b9f3712d6a087"
     securityContext:
       runAsUser: 65532
       runAsGroup: 65532
@@ -259,7 +259,7 @@ services:
   # FLAG SERVICE
   # ==================================================
   - name: flag-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-flag-service:4c55f993b390ea2b36da509dcb876cd8b62f4e95"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-flag-service:c622f305d452ad2ec9194a06d18b9f3712d6a087"
     securityContext:
       runAsUser: 10001
       runAsGroup: 10001
@@ -318,7 +318,7 @@ services:
   # TARGETING SERVICE
   # ==================================================
   - name: targeting-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-targeting-service:4c55f993b390ea2b36da509dcb876cd8b62f4e95"
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-targeting-service:c622f305d452ad2ec9194a06d18b9f3712d6a087"
     securityContext:
       runAsUser: 10001
       runAsGroup: 10001
