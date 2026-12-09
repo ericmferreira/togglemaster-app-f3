@@ -446,3 +446,10 @@ As annotations transforms por Service removem o prefixo (ex. `/auth/health` → 
 
 Não há garantia de funcionamento apenas por Helm lint/template. Os endpoints vazios, API Key dinâmica, instalação dos controllers e validação de integração são bloqueadores de deployment imediato.
 
+
+
+## Validação Go e correção de regressão da CI — 09/12/2026
+
+Na execução do commit `609e567`, os estágios builder de Auth e Evaluation foram construídos e o golangci-lint reportou, respectivamente, quatro e oito apontamentos informativos. A listagem de formatação, `go test ./...` e `go vet ./...` foram executados sem falhas. Ambos os serviços retornaram `[no test files]`, não constituindo evidência de cobertura unitária. O código original permanece intacto. Os apontamentos de qualidade continuam sendo responsabilidade do desenvolvimento.
+
+A consolidação anterior do workflow reintroduziu o bloqueio por lint/formatação Python e removeu `pull: true` e `no-cache: true` do build final. A nova revisão restaura exclusivamente esses ajustes anteriormente validados, sem modificar o tratamento Go nem os controles SAST, SCA ou de containers. A aprovação conjunta dos cinco jobs de qualidade ainda depende de nova execução. Os cinco builds finais foram publicados na execução analisada; isso não implica aprovação global da CI. Horusec permanece bloqueado nos cinco serviços e o SCA do Evaluation reportou nove achados HIGH e zero CRITICAL. O GitOps continua condicionado à aprovação da CI.

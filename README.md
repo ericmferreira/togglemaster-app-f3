@@ -126,7 +126,7 @@ As etapas de validação utilizam condições com `!cancelled()` para permitir a
 
 O enunciado da Fase 3 (página 4, requisitos de CI e DevSecOps) exige lint/análise estática, compilação e testes unitários quando existentes, além de bloquear vulnerabilidades críticas. Não exige bloquear inconformidades de estilo. As falhas de qualidade encontradas no código Python seriam encaminhadas ao desenvolvimento em um cenário corporativo. Como o código fornecido não deve ser alterado no repositório, os apontamentos do Ruff e da formatação passaram a ser informativos. A validação de sintaxe continua bloqueante; os três serviços Python passaram no job de qualidade após o ajuste. Isso não significa que os achados foram corrigidos. O lint também pode identificar bugs e questões de segurança, portanto a flexibilização reduz seu poder de bloqueio; as análises dedicadas de segurança não foram alteradas.
 
-Nos serviços Go, os logs mostram que o Auth falha na leitura do go.mod original (declaração de pgx/v4/stdlib) e o Evaluation falha na resolução de dependências, além dos apontamentos de formatação. Os Dockerfiles já tratam incompatibilidades e dependências no estágio builder, utilizando Go 1.27. A proposta é reutilizar esse estágio na CI para evitar duplicar as adaptações ou modificar os arquivos originais. O lint e a listagem de formatação serão informativos, enquanto compilação, instalação da ferramenta, testes e go vet continuam bloqueantes. Não foram encontrados arquivos `_test.go` no ZIP: `go test` não demonstra cobertura funcional. A nova execução Go ainda precisa ser validada; a análise refere-se à cópia tratada no builder, não à conformidade do código original.
+Nos serviços Go, os logs mostram que o Auth falha na leitura do go.mod original (declaração de pgx/v4/stdlib) e o Evaluation falha na resolução de dependências, além dos apontamentos de formatação. Os Dockerfiles já tratam incompatibilidades e dependências no estágio builder, utilizando Go 1.27. A proposta é reutilizar esse estágio na CI para evitar duplicar as adaptações ou modificar os arquivos originais. O lint e a listagem de formatação serão informativos, enquanto compilação, instalação da ferramenta, testes e go vet continuam bloqueantes. Não foram encontrados arquivos `_test.go` no ZIP: `go test` não demonstra cobertura funcional. A execução Go do commit 609e567 confirmou o funcionamento; a análise refere-se à cópia tratada no builder, não à conformidade do código original.
 
 O SAST, SCA, scan de containers e Gitleaks permanecem configurados. As falhas de Horusec e SCA do Evaluation ainda precisam ser analisadas; o bloqueio de publicação por falhas nos jobs independentes ainda precisa ser implementado. Nenhuma exceção adicional de segurança foi criada nesta etapa. A responsabilidade pela correção definitiva de código e dependências originais permanece com desenvolvimento.
 
@@ -219,7 +219,7 @@ Foi acrescentado um job independente `sca` para analisar as dependências no có
 | Verificação | Comportamento atual |
 |---|---|
 | Gitleaks | Secret scanning global; job independente |
-| Lint / formatação | Python informativo; Go informativo na proposta ainda não validada |
+| Lint / formatação | Python informativo; Go informativo validado em execução |
 | Sintaxe / testes / go vet | Bloqueantes; sem cobertura unitária demonstrada |
 | Horusec | Retorno de erro por vulnerabilidades conforme critérios do scanner |
 | Hadolint | Bloqueia severidade error; warnings são reportados |
@@ -432,3 +432,10 @@ As annotations transforms por Service removem o prefixo (ex. `/auth/health` → 
 
 Não há garantia de funcionamento apenas por Helm lint/template. Os endpoints vazios, API Key dinâmica, instalação dos controllers e validação de integração são bloqueadores de deployment imediato.
 
+
+
+## Validação Go e correção de regressão da CI — 09/12/2026
+
+Na execução do commit `609e567`, os estágios builder de Auth e Evaluation foram construídos e o golangci-lint reportou, respectivamente, quatro e oito apontamentos informativos. A listagem de formatação, `go test ./...` e `go vet ./...` foram executados sem falhas. Ambos os serviços retornaram `[no test files]`, não constituindo evidência de cobertura unitária. O código original permanece intacto. Os apontamentos de qualidade continuam sendo responsabilidade do desenvolvimento.
+
+A consolidação anterior do workflow reintroduziu o bloqueio por lint/formatação Python e removeu `pull: true` e `no-cache: true` do build final. A nova revisão restaura exclusivamente esses ajustes anteriormente validados, sem modificar o tratamento Go nem os controles SAST, SCA ou de containers. A aprovação conjunta dos cinco jobs de qualidade ainda depende de nova execução. Os cinco builds finais foram publicados na execução analisada; isso não implica aprovação global da CI. Horusec permanece bloqueado nos cinco serviços e o SCA do Evaluation reportou nove achados HIGH e zero CRITICAL. O GitOps continua condicionado à aprovação da CI.
