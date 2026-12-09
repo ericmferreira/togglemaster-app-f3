@@ -9,8 +9,6 @@ from dotenv import load_dotenv
 from functools import wraps
 import logging
 
-API_KEY = "tm_key_d7f3a9495c49dfdc3399a83015cfb449338a59cdb9d4dfd9cbfd7EXAMPLE"
-
 # Configura o logging
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
