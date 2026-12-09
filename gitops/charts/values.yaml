@@ -1,20 +1,16 @@
 
 imagePullPolicy:
   policy: IfNotPresent
-
 microServices:
   auth_service_url: "http://auth-service-app:8001"
   analytics_service_url: "http://analytics-service-app:8005"
   evaluation_service_url: "http://evaluation-service-app:8004"
   flag_service_url: "http://flag-service-app:8002"
   targeting_service_url: "http://targeting-service-app:8003"
-
-
 externalSecrets:
   enabled: true
   refreshInterval: "1m"
   secretStoreName: togglemaster-secret-store
-
   database:
     port: 5432
     auth:
@@ -26,12 +22,10 @@ externalSecrets:
     targeting:
       secretName: "togglemaster/database/targeting"
       host: "togglemaster-targeting-db.cnckuq2wgw60.us-east-2.rds.amazonaws.com"
-
   redis:
     secretName: "togglemaster/cache/redis"
     host: "master.togglemaster-redis.buky0c.use2.cache.amazonaws.com"
     port: 6379
-
   application:
     auth:
       secretName: "togglemaster/application/auth"
@@ -39,16 +33,11 @@ externalSecrets:
     evaluation:
       secretName: "togglemaster/application/evaluation"
       property: "service_api_key"
-
-
-
 ingress:
   enabled: true
   className: alb
-
   host: "togglemaster.ferr-ai.dev"
   certificateArn: "arn:aws:acm:us-east-2:870737143013:certificate/d85c9cb8-134a-4f24-838f-10adf7870c7b"
-
   annotations:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
@@ -57,50 +46,37 @@ ingress:
     alb.ingress.kubernetes.io/healthcheck-port: traffic-port
     alb.ingress.kubernetes.io/backend-protocol: HTTP
     alb.ingress.kubernetes.io/success-codes: "200"
-
   rules:
     - path: /auth
       serviceName: auth-service-app
       servicePort: 8001
-
     - path: /flag
       serviceName: flag-service-app
       servicePort: 8002
-
     - path: /targeting
       serviceName: targeting-service-app
       servicePort: 8003
-
     - path: /evaluation
       serviceName: evaluation-service-app
       servicePort: 8004
-
     - path: /analytics
       serviceName: analytics-service-app
       servicePort: 8005
-
-
-
 services:
   # ==================================================
   # AUTH SERVICE
   # ==================================================
   - name: auth-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-auth-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
-
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-auth-service:de5a3ab13c5de763dadc99f554673ee38ecfb697"
     securityContext:
       runAsUser: 65532
       runAsGroup: 65532
-
     secretName: auth-service-secret
-
     replicas:
       count: 2
-
     ports:
       containerPort: 8001
       type: ClusterIP
-
     probes:
       startupProbe:
         path: /health
@@ -127,7 +103,6 @@ services:
         limits:
           cpu: 200m
           memory: 256Mi
-
     hpa:
       enabled: true
       minReplicas: 2
@@ -147,33 +122,26 @@ services:
           type: Pods
           value: 1
           periodSeconds: 60
-
   # ==================================================
   # ANALYTICS SERVICE
   # ==================================================
   - name: analytics-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-analytics-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
-
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-analytics-service:de5a3ab13c5de763dadc99f554673ee38ecfb697"
     securityContext:
       runAsUser: 10001
       runAsGroup: 10001
-
     serviceAccount:
       create: true
       name: analytics-service
-
     replicas:
       count: 2
-
     aws:
       region: "us-east-2"
       sqs_url: "https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue"
       dynamodb_table: "ToggleMasterAnalytics"
-
     ports:
       containerPort: 8005
       type: ClusterIP
-
     probes:
       startupProbe:
         path: /health
@@ -200,7 +168,6 @@ services:
         limits:
           cpu: 200m
           memory: 256Mi
-
     keda:
       name: analytics-service
       enabled: true
@@ -223,34 +190,26 @@ services:
           type: Pods
           value: 1
           periodSeconds: 60
-
   # ==================================================
   # EVALUATION SERVICE
   # ==================================================
   - name: evaluation-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-evaluation-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
-
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-evaluation-service:de5a3ab13c5de763dadc99f554673ee38ecfb697"
     securityContext:
       runAsUser: 65532
       runAsGroup: 65532
-
     serviceAccount:
       create: true
       name: evaluation-service
-
     secretName: evaluation-service-secret
-
     replicas:
       count: 2
-
     aws:
       region: "us-east-2"
       sqs_url: "https://sqs.us-east-2.amazonaws.com/870737143013/analytics-queue"
-
     ports:
       containerPort: 8004
       type: ClusterIP
-
     probes:
       startupProbe:
         path: /health
@@ -277,7 +236,6 @@ services:
         limits:
           cpu: 200m
           memory: 256Mi
-
     hpa:
       enabled: true
       minReplicas: 2
@@ -297,26 +255,20 @@ services:
           type: Pods
           value: 1
           periodSeconds: 60
-
   # ==================================================
   # FLAG SERVICE
   # ==================================================
   - name: flag-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-flag-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
-
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-flag-service:de5a3ab13c5de763dadc99f554673ee38ecfb697"
     securityContext:
       runAsUser: 10001
       runAsGroup: 10001
-
     secretName: flag-service-secret
-
     replicas:
       count: 2
-
     ports:
       containerPort: 8002
       type: ClusterIP
-
     probes:
       startupProbe:
         path: /health
@@ -343,7 +295,6 @@ services:
         limits:
           cpu: 200m
           memory: 256Mi
-
     hpa:
       enabled: true
       minReplicas: 2
@@ -363,26 +314,20 @@ services:
           type: Pods
           value: 1
           periodSeconds: 60
-
   # ==================================================
   # TARGETING SERVICE
   # ==================================================
   - name: targeting-service
-    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-targeting-service:ca23493e3c1e6e45fc96b27c4d7e5468a05cad64"
-
+    image: "870737143013.dkr.ecr.us-east-2.amazonaws.com/togglemaster-targeting-service:de5a3ab13c5de763dadc99f554673ee38ecfb697"
     securityContext:
       runAsUser: 10001
       runAsGroup: 10001
-
     secretName: targeting-service-secret
-
     replicas:
       count: 2
-
     ports:
       containerPort: 8003
       type: ClusterIP
-
     probes:
       startupProbe:
         path: /health
@@ -409,7 +354,6 @@ services:
         limits:
           cpu: 200m
           memory: 256Mi
-
     hpa:
       enabled: true
       minReplicas: 2
