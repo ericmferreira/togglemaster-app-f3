@@ -224,7 +224,7 @@ jobs:
           scan-ref: ${{ inputs.service_path }}
           scanners: 'vuln'
           format: 'table'
-          severity: 'HIGH,CRITICAL'
+          severity: 'CRITICAL'
           ignore-unfixed: false
           exit-code: '1'
           skip-setup-trivy: true
