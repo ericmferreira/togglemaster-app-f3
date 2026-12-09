@@ -66,5 +66,13 @@
     "YarnAudit": {
       "istoignore": false
     }
-  }
+  },
+  "horusecCliFalsePositiveHashes": [
+    "f74e62917e6dbdf5c169a63ddff3ee4a946c0420457373fb2af44b7ec87943f7",
+    "e8e76e170923f809573bbf477711f03d1032d8f62c1d332b3ec5757d792dde80",
+    "26b4618afb2472795d9772e9e3bdac636bbe5e6b3e0d1aa6cf3ab727f25bff56",
+    "8b552cf40c837905100a28bf7b4fa674f0dd8526d7bd94113acfb38b25b0a46d",
+    "50cc9e5b4d5d0a5f1ff5dfb1c37bc32549f29ef75a85d9537bf07bb3a54292b8",
+    "16858aab379c7d8681b2b61055ca6e01a9354618a3d590533ef474883ba89b4f"
+  ]
 }

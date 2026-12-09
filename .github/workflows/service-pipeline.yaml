@@ -115,6 +115,7 @@ jobs:
               --return-error=false
 
           test -s "${SERVICE_PATH}/horusec.sarif"
+          mv "${SERVICE_PATH}/horusec.sarif" "${GITHUB_WORKSPACE}/horusec.sarif"
 
       - name: 🚨 Horusec Critical Quality Gate
         run: |
@@ -138,15 +139,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: horusec-${{ inputs.service_name }}
-          path: ${{ inputs.service_path }}/horusec.sarif
+          path: horusec.sarif
           if-no-files-found: error
           retention-days: 30
 
       - name: 🛡️ Publish Horusec Code Scanning Results
-        if: ${{ !cancelled() && hashFiles(format('{0}/horusec.sarif', inputs.service_path)) != '' }}
+        if: ${{ !cancelled() && hashFiles('horusec.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: ${{ inputs.service_path }}/horusec.sarif
+          sarif_file: horusec.sarif
           category: horusec-${{ inputs.service_name }}
 
   sca:
