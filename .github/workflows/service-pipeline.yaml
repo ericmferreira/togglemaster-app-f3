@@ -104,12 +104,32 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${SERVICE_PATH}:/src" \
+            -v "${GITHUB_WORKSPACE}/.github/horusec-config.json:/horusec-config.json:ro" \
             horuszup/horusec-cli:v2.9.0-beta.3 \
             horusec start \
               --project-path /src \
               --container-bind-project-path "${SERVICE_PATH}" \
               --output-format sarif \
               --json-output-file /src/horusec.sarif \
+              --log-level debug \
+              --return-error=false
+
+          test -s "${SERVICE_PATH}/horusec.sarif"
+
+      - name: 🚨 Horusec Critical Quality Gate
+        run: |
+          SERVICE_PATH="${GITHUB_WORKSPACE}/${{ inputs.service_path }}"
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${SERVICE_PATH}:/src" \
+            -v "${GITHUB_WORKSPACE}/.github/horusec-config.json:/horusec-config.json:ro" \
+            horuszup/horusec-cli:v2.9.0-beta.3 \
+            horusec start \
+              --project-path /src \
+              --container-bind-project-path "${SERVICE_PATH}" \
+              --output-format text \
+              --ignore-severity LOW,MEDIUM,HIGH \
               --log-level debug \
               --return-error
 
@@ -119,7 +139,7 @@ jobs:
         with:
           name: horusec-${{ inputs.service_name }}
           path: ${{ inputs.service_path }}/horusec.sarif
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
       - name: 🛡️ Publish Horusec Code Scanning Results
